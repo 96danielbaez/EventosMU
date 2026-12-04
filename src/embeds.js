@@ -38,7 +38,7 @@ function buildEventText(evento, ahora, ianaZone, offset, displayMode = "all") {
     ? `**${idPart}${evento.nombre}**`
     : `**${idPart}Evento**`;
 
-  const horarioTexto = `${horaDisplay} - **<t:${evento.timestamp}:t>**\n(<t:${evento.timestamp}:R>)`;
+  const horarioTexto = `🔥 ${horaDisplay} - **<t:${evento.timestamp}:t>**\n(<t:${evento.timestamp}:R>)`;
   const text = `${titulo}\n${horarioTexto}`;
 
   return ahora > evento.timestamp ? `~~${text}~~` : text;
@@ -149,7 +149,9 @@ function generarEmbedHorarios(
   let description = "\n";
   if (additionalText) description += `${additionalText}\n\n`;
   description += `-# **Modo: ${displayMode === "all" ? "edición" : "próximo"}**\n`;
-  description += `-# Horario server - horario local\n`;
+  const serverOffset = Number(offset) || 0;
+  const serverOffsetLabel = `UTC${serverOffset >= 0 ? "+" : ""}${serverOffset}`;
+  description += `-# MU y BOT en: **${serverOffsetLabel}**\n`;
   if (groups.length === 0) {
     embed.setDescription(
       `${description}\n-# 😴 **No hay horarios cargados**\n-# ✅ **Última actualización:** <t:${ahora}:t>`,

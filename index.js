@@ -337,21 +337,7 @@ async function tienePermiso(interaction) {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
-    if (interaction.isAutocomplete()) {
-      if (interaction.commandName === "timezone") {
-        const focusedValue = normalizeString(interaction.options.getFocused());
-        const filtered = TIMEZONES_LIST.filter(
-          (tz) =>
-            normalizeString(tz.name).includes(focusedValue) ||
-            normalizeString(tz.value).includes(focusedValue),
-        ).slice(0, 25);
-
-        await interaction.respond(
-          filtered.map((tz) => ({ name: tz.name, value: tz.value })),
-        );
-      }
-      return;
-    }
+    if (interaction.isAutocomplete()) return;
 
     if (interaction.isButton()) {
       if (interaction.customId === "confirm_reset") {
@@ -983,71 +969,30 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (cmd === "timezone") {
-  const zona = interaction.options.getString("zona");
-  const manual = interaction.options.getNumber("manual");
+      const manual = interaction.options.getNumber("manual");
+      if (manual === null || !Number.isFinite(manual) || manual < -12 || manual > 14) {
+        return await replyAndDelete(
+          interaction,
+          "El desplazamiento debe estar entre UTC-12 y UTC+14.",
+        );
+      }
 
-  // Debe elegirse exactamente una opción.
-  if ((zona && manual !== null) || (!zona && manual === null)) {
-    return await replyAndDelete(
-      interaction,
-      "❌ Elegí una sola opción: zona de la lista o desplazamiento manual."
-    );
-  }
+      const settings = await getSettings(interaction.guild.id);
+      settings.timezone = manual;
+      settings.ianaZone = null;
+      await settings.save();
+      await actualizarMensaje(
+        interaction.client,
+        interaction.guild.id,
+        interaction.user.id,
+      );
 
-  const settings = await getSettings(interaction.guild.id);
-
-  if (manual !== null) {
-    if (!Number.isFinite(manual) || manual < -12 || manual > 14) {
+      const signo = manual >= 0 ? "+" : "";
       return await replyAndDelete(
         interaction,
-        "❌ El desplazamiento debe estar entre UTC-12 y UTC+14."
+        `Desplazamiento UTC manual configurado: UTC${signo}${manual}.`,
       );
     }
-
-    settings.timezone = manual;
-    settings.ianaZone = null;
-
-    await settings.save();
-    await actualizarMensaje(
-      interaction.client,
-      interaction.guild.id,
-      interaction.user.id
-    );
-
-    const signo = manual >= 0 ? "+" : "";
-    return await replyAndDelete(
-      interaction,
-      `✅ Zona horaria manual configurada: UTC${signo}${manual}.`
-    );
-  }
-
-  const found = TIMEZONES_LIST.find(
-    (tz) => tz.value === zona
-  );
-
-  if (!found) {
-    return await replyAndDelete(
-      interaction,
-      "❌ Seleccioná una zona horaria válida de la lista."
-    );
-  }
-
-  settings.timezone = getOffsetHours(found.value);
-  settings.ianaZone = found.value;
-
-  await settings.save();
-  await actualizarMensaje(
-    interaction.client,
-    interaction.guild.id,
-    interaction.user.id
-  );
-
-  return await replyAndDelete(
-    interaction,
-    `✅ Zona horaria configurada: ${found.name}.`
-  );
-}
-
     if (cmd === "color") {
       const colorInput = interaction.options.getString("color") || "";
       const normalized = colorInput.trim();

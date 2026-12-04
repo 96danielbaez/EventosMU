@@ -103,19 +103,12 @@ const commands = [
    new SlashCommandBuilder()
     .setName("timezone")
     .setDMPermission(false)
-    .setDescription("Configura el huso horario del servidor.")
-    .addStringOption((option) =>
-      option
-        .setName("zona")
-        .setDescription("Elige una ciudad o zona horaria de la lista.")
-        .setRequired(false)
-        .setAutocomplete(true),
-    )
+    .setDescription("Configura el desplazamiento UTC manual del servidor.")
     .addNumberOption((option) =>
       option
         .setName("manual")
-        .setDescription("Desplazamiento UTC fijo en horas: 1, -3, 5.5, etc.")
-        .setRequired(false)
+        .setDescription("Desplazamiento UTC en horas, por ejemplo -3, 1 o 2.")
+        .setRequired(true)
         .setMinValue(-12)
         .setMaxValue(14),
     ),
