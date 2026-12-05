@@ -467,7 +467,7 @@ async function revisarNotificaciones(client) {
         `@everyone\n` +
         `⏰ **AVISOS DE PRÓXIMOS EVENTOS**\n\n` +
         `${listaEventos}\n\n` +
-        `📢 Los horarios están expresados en la zona configurada del evento.`;
+        `📢 Los horarios están en hora server, y su tiempo faltante.`;
 
       try {
         // UNA SOLA MENCIÓN PARA TODO EL GRUPO.
