@@ -374,15 +374,10 @@ async function revisarNotificaciones(client) {
 
           for (const minutos of avisos) {
             const momentoAviso = evento.timestamp - minutos * 60;
-
             const token = `${evento.timestamp}:aviso:${minutos}`;
 
             if (enviados.has(token)) continue;
-
-            // No recuperar avisos demasiado antiguos.
             if (momentoAviso < ahora - 600) continue;
-
-            // Solo considerar avisos dentro de los próximos 10 minutos.
             if (momentoAviso > ahora + 600) continue;
 
             tareas.push({
@@ -396,9 +391,6 @@ async function revisarNotificaciones(client) {
           const token = `${evento.timestamp}:inicio`;
 
           if (enviados.has(token)) continue;
-
-          // Considerar eventos que comienzan ahora
-          // o dentro de los próximos 10 minutos.
           if (evento.timestamp < ahora - 120) continue;
           if (evento.timestamp > ahora + 600) continue;
 
@@ -463,16 +455,24 @@ async function revisarNotificaciones(client) {
         )
         .join("\n");
 
-      const mensaje =
-        `@everyone\n` +
-        `⏰ **AVISOS DE PRÓXIMOS EVENTOS**\n\n` +
-        `${listaEventos}\n\n` +
-        `📢 Los horarios están en hora server, y su tiempo faltante.`;
+      // CREAR EMBED DE NOTIFICACIONES
+      const embed = new EmbedBuilder()
+        .setColor(settings.embedColor || "#AA151B")
+        .setTitle("⏰ AVISOS DE PRÓXIMOS EVENTOS")
+        .setDescription(
+          `${listaEventos}\n\n` +
+          `📢 Los horarios están en hora server, y su tiempo faltante.`
+        )
+        .setFooter({
+          text: "EventosMU • Notificaciones automáticas",
+        })
+        .setTimestamp();
 
       try {
         // UNA SOLA MENCIÓN PARA TODO EL GRUPO.
         await canal.send({
-          content: mensaje,
+          content: "@everyone",
+          embeds: [embed],
           allowedMentions: {
             parse: ["everyone"],
           },
