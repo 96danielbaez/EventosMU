@@ -1019,6 +1019,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
             name: "📝 Mensaje Adicional",
             value: settings.additionalText || "Ninguno",
           },
+          {
+            name: "📢 Canal de Notificaciones",
+            value: settings.chatChannelId
+              ? `<#${settings.chatChannelId}>`
+              : "Desactivado",
+            inline: true,
+          },
+          {
+            name: "⏰ Avisos Previos",
+            value: settings.chatAvisos?.length
+              ? settings.chatAvisos
+                  .map((minutos, i) => `Aviso ${i + 1}: ${minutos} minutos`)
+                  .join("\n")
+              : "Al comenzar el evento",
+            inline: true,
+          },
         )
         .setFooter({ text: "Datos guardados en MongoDB" });
 
