@@ -138,6 +138,7 @@ client.once(Events.ClientReady, async () => {
   console.log(`Conectado como ${client.user.tag}`);
   ensureDisplayModeMigration();
   startAutoUpdate(client);
+  startChatNotifications(client);
 });
 
 async function actualizarMensaje(client, guildId, updaterId = null) {
@@ -181,18 +182,20 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
       timestamp: { $lt: inicioDelDiaTz },
     });
 
-    for (const ev of oldEvents) {
-      if (ev.repeat === "daily") {
-        while (ev.timestamp < inicioDelDiaTz) {
-          ev.timestamp += 24 * 60 * 60;
-        }
-        await ev.save();
-      } else if (ev.repeat === "weekly") {
-        while (ev.timestamp < inicioDelDiaTz) {
-          ev.timestamp += 7 * 24 * 60 * 60;
-        }
-        await ev.save();
+    if (ev.repeat === "daily") {
+      while (ev.timestamp < inicioDelDiaTz) {
+        ev.timestamp += 24 * 60 * 60;
       }
+
+      ev.avisosEnviados = [];
+      await ev.save();
+    } else if (ev.repeat === "weekly") {
+      while (ev.timestamp < inicioDelDiaTz) {
+        ev.timestamp += 7 * 24 * 60 * 60;
+      }
+
+      ev.avisosEnviados = [];
+      await ev.save();
     }
 
     await EventModel.deleteMany({
@@ -329,6 +332,188 @@ function startAutoUpdate(client) {
     );
 }
 
+// SISTEMA INTELIGENTE DE NOTIFICACIONES
+let chatCheckerRunning = false;
+
+async function revisarNotificaciones(client) {
+  if (chatCheckerRunning) return;
+
+  chatCheckerRunning = true;
+
+  try {
+    const ahora = Math.floor(Date.now() / 1000);
+
+    const configuraciones = await Settings.find({
+      chatChannelId: { $nin: [null, ""] },
+    });
+
+    for (const settings of configuraciones) {
+      const canal = await client.channels
+        .fetch(settings.chatChannelId)
+        .catch(() => null);
+
+      if (!canal || !canal.isTextBased() || !canal.send) continue;
+
+      const avisos = (settings.chatAvisos || [])
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n > 0);
+
+      // Obtener los eventos del servidor.
+      const eventos = await EventModel.find({
+        guildId: settings.guildId,
+      }).sort({ timestamp: 1 });
+
+      const tareas = [];
+
+      for (const evento of eventos) {
+        const enviados = new Set(evento.avisosEnviados || []);
+
+        if (avisos.length > 0) {
+          // AVISOS ANTES DEL EVENTO
+          if (evento.timestamp <= ahora) continue;
+
+          for (const minutos of avisos) {
+            const momentoAviso = evento.timestamp - minutos * 60;
+
+            const token = `${evento.timestamp}:aviso:${minutos}`;
+
+            if (enviados.has(token)) continue;
+
+            // No recuperar avisos demasiado antiguos.
+            if (momentoAviso < ahora - 600) continue;
+
+            // Solo considerar avisos dentro de los próximos 10 minutos.
+            if (momentoAviso > ahora + 600) continue;
+
+            tareas.push({
+              evento,
+              token,
+              momentoAviso,
+            });
+          }
+        } else {
+          // SIN AVISOS: NOTIFICAR AL COMENZAR
+          const token = `${evento.timestamp}:inicio`;
+
+          if (enviados.has(token)) continue;
+
+          // Considerar eventos que comienzan ahora
+          // o dentro de los próximos 10 minutos.
+          if (evento.timestamp < ahora - 120) continue;
+          if (evento.timestamp > ahora + 600) continue;
+
+          tareas.push({
+            evento,
+            token,
+            momentoAviso: evento.timestamp,
+          });
+        }
+      }
+
+      if (!tareas.length) continue;
+
+      tareas.sort((a, b) => a.momentoAviso - b.momentoAviso);
+
+      // Buscar el primer aviso que ya corresponde enviar.
+      const primeraTarea = tareas.find((t) => t.momentoAviso <= ahora);
+
+      if (!primeraTarea) continue;
+
+      // Agrupar todas las notificaciones dentro de 10 minutos.
+      const grupo = tareas.filter(
+        (t) =>
+          t.momentoAviso >= primeraTarea.momentoAviso &&
+          t.momentoAviso <= primeraTarea.momentoAviso + 600,
+      );
+
+      const reclamadas = [];
+
+      // Registrar cada aviso en MongoDB antes de enviarlo.
+      for (const tarea of grupo) {
+        const resultado = await EventModel.updateOne(
+          {
+            _id: tarea.evento._id,
+            avisosEnviados: { $ne: tarea.token },
+          },
+          {
+            $addToSet: {
+              avisosEnviados: tarea.token,
+            },
+          },
+        );
+
+        if (resultado.modifiedCount === 1) {
+          reclamadas.push(tarea);
+        }
+      }
+
+      if (!reclamadas.length) continue;
+
+      // Eliminar eventos repetidos de la lista.
+      const eventosAgrupados = [
+        ...new Map(
+          reclamadas.map((t) => [String(t.evento._id), t.evento]),
+        ).values(),
+      ].sort((a, b) => a.timestamp - b.timestamp);
+
+      const listaEventos = eventosAgrupados
+        .map(
+          (evento) =>
+            `• **${evento.nombre}** — <t:${evento.timestamp}:t> (<t:${evento.timestamp}:R>)`,
+        )
+        .join("\n");
+
+      const mensaje =
+        `@everyone\n` +
+        `⏰ **AVISOS DE PRÓXIMOS EVENTOS**\n\n` +
+        `${listaEventos}\n\n` +
+        `📢 Los horarios están expresados en la zona configurada del evento.`;
+
+      try {
+        // UNA SOLA MENCIÓN PARA TODO EL GRUPO.
+        await canal.send({
+          content: mensaje,
+          allowedMentions: {
+            parse: ["everyone"],
+          },
+        });
+
+        console.log(
+          `Avisos agrupados enviados: ${eventosAgrupados.length} eventos en ${settings.guildId}`,
+        );
+      } catch (error) {
+        // Si falla Discord, liberar los avisos para reintentarlos.
+        for (const tarea of reclamadas) {
+          await EventModel.updateOne(
+            { _id: tarea.evento._id },
+            {
+              $pull: {
+                avisosEnviados: tarea.token,
+              },
+            },
+          );
+        }
+
+        console.error("Error enviando avisos agrupados:", error);
+      }
+    }
+  } catch (error) {
+    console.error("Error en notificaciones inteligentes:", error);
+  } finally {
+    chatCheckerRunning = false;
+  }
+}
+
+function startChatNotifications(client) {
+  console.log("Sistema inteligente de notificaciones iniciado.");
+
+  revisarNotificaciones(client);
+
+  setInterval(() => {
+    revisarNotificaciones(client);
+  }, 15000);
+}
+
 async function tienePermiso(interaction) {
   const settings = await getSettings(interaction.guild.id);
   if (!settings.roleId) return true;
@@ -397,6 +582,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       "resetear",
       "mostrar",
       "color",
+      "chat",
     ];
     const roleProtected = [
       "agregar",
@@ -577,6 +763,67 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return await replyAndDelete(
         interaction,
         `✅ Canal configurado: <#${canal.id}>`,
+      );
+    }
+
+    if (cmd === "chat") {
+      const canal = interaction.options.getChannel("canal");
+
+      const avisos = [
+        interaction.options.getInteger("aviso1"),
+        interaction.options.getInteger("aviso2"),
+        interaction.options.getInteger("aviso3"),
+      ].filter((minutos) => minutos !== null);
+
+      const settings = await getSettings(interaction.guild.id);
+
+      // Sin canal, desactivar notificaciones.
+      if (!canal) {
+        settings.chatChannelId = null;
+        settings.chatAvisos = [];
+
+        await settings.save();
+
+        return await replyAndDelete(
+          interaction,
+          "🔕 Notificaciones automáticas desactivadas.",
+        );
+      }
+
+      if (!canal.isTextBased() || !canal.send) {
+        return await replyAndDelete(
+          interaction,
+          "❌ Debés seleccionar un canal de texto.",
+        );
+      }
+
+      if (new Set(avisos).size !== avisos.length) {
+        return await replyAndDelete(
+          interaction,
+          "❌ No podés repetir los minutos de los avisos.",
+        );
+      }
+
+      // Ordenar avisos de mayor a menor.
+      avisos.sort((a, b) => b - a);
+
+      settings.chatChannelId = canal.id;
+      settings.chatAvisos = avisos;
+
+      await settings.save();
+
+      const descripcion = avisos.length
+        ? avisos
+            .map((minutos, i) => `Aviso ${i + 1}: ${minutos} minutos`)
+            .join("\n")
+        : "Notificación al comenzar el evento.";
+
+      return await replyAndDelete(
+        interaction,
+        `✅ Notificaciones configuradas.\n\n` +
+          `📢 Canal: <#${canal.id}>\n` +
+          `${descripcion}\n` +
+          `📦 Agrupación: 10 minutos.`,
       );
     }
 
@@ -970,7 +1217,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     if (cmd === "timezone") {
       const manual = interaction.options.getNumber("manual");
-      if (manual === null || !Number.isFinite(manual) || manual < -12 || manual > 14) {
+      if (
+        manual === null ||
+        !Number.isFinite(manual) ||
+        manual < -12 ||
+        manual > 14
+      ) {
         return await replyAndDelete(
           interaction,
           "El desplazamiento debe estar entre UTC-12 y UTC+14.",

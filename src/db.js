@@ -14,7 +14,16 @@ const SettingsSchema = new mongoose.Schema({
   additionalText: String,
   lastUpdatedBy: String,
   embedColor: { type: String, default: "#6c04f3" },
-  displayMode: { type: String, enum: ["all", "today_tomorrow"], default: "all" },
+  displayMode: {
+    type: String,
+    enum: ["all", "today_tomorrow"],
+    default: "all",
+  },
+  chatChannelId: String,
+  chatAvisos: {
+    type: [Number],
+    default: [],
+  },
 });
 
 const EventSchema = new mongoose.Schema({
@@ -25,6 +34,10 @@ const EventSchema = new mongoose.Schema({
   repeat: { type: String, enum: ["daily", "weekly"], default: null },
   userId: String,
   username: String,
+  avisosEnviados: {
+    type: [String],
+    default: [],
+  },
 });
 
 const Settings = mongoose.model("Settings", SettingsSchema);
