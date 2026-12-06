@@ -416,6 +416,7 @@ async function revisarNotificaciones(client) {
       // Agrupar todas las notificaciones dentro de 10 minutos.
       const grupo = tareas.filter(
         (t) =>
+          t.esInicio === primeraTarea.esInicio &&
           t.momentoAviso >= primeraTarea.momentoAviso &&
           t.momentoAviso <= primeraTarea.momentoAviso + 600 &&
           (!t.esInicio || t.momentoAviso <= ahora),
@@ -452,19 +453,29 @@ async function revisarNotificaciones(client) {
       ].sort((a, b) => a.timestamp - b.timestamp);
 
       const listaEventos = eventosAgrupados
-        .map(
-          (evento) =>
-            `• **${evento.nombre}** — <t:${evento.timestamp}:t> (<t:${evento.timestamp}:R>)`,
-        )
+        .map((evento) => {
+          const horaServidor = formatTimeWithFlag(
+            evento.timestamp,
+            settings.ianaZone,
+            settings.timezone,
+          );
+
+          return `⚔️ **${evento.nombre}** — ${horaServidor} (<t:${evento.timestamp}:R>)`;
+        })
         .join("\n");
 
-      // CREAR EMBED DE NOTIFICACIONES
+      // Determinar si es un aviso de inicio.
+      const esInicio = primeraTarea.esInicio;
+
       const embed = new EmbedBuilder()
-        .setColor(settings.embedColor || "#AA151B")
-        .setTitle("⏰ AVISOS DE PRÓXIMOS EVENTOS")
+        .setColor(esInicio ? "#2ECC71" : settings.embedColor || "#AA151B")
+        .setTitle(
+          esInicio ? "🟢 EVENTO / BOSS EN CURSO 🟢" : "⏰ AVISOS DE PRÓXIMOS EVENTOS",
+        )
         .setDescription(
-          `${listaEventos}\n\n` +
-            `📢 Los horarios están en hora server, y su tiempo faltante.`,
+          esInicio
+            ? listaEventos
+            : `${listaEventos}\n\n📢 Los horarios están en hora server, y su tiempo faltante.`,
         )
         .setFooter({
           text: "EventosMU • Notificaciones automáticas",
