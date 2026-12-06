@@ -368,36 +368,38 @@ async function revisarNotificaciones(client) {
       for (const evento of eventos) {
         const enviados = new Set(evento.avisosEnviados || []);
 
-        if (avisos.length > 0) {
-          // AVISOS ANTES DEL EVENTO
+        // AVISOS PREVIOS AL EVENTO
+        for (const minutos of avisos) {
           if (evento.timestamp <= ahora) continue;
 
-          for (const minutos of avisos) {
-            const momentoAviso = evento.timestamp - minutos * 60;
-            const token = `${evento.timestamp}:aviso:${minutos}`;
-
-            if (enviados.has(token)) continue;
-            if (momentoAviso < ahora - 600) continue;
-            if (momentoAviso > ahora + 600) continue;
-
-            tareas.push({
-              evento,
-              token,
-              momentoAviso,
-            });
-          }
-        } else {
-          // SIN AVISOS: NOTIFICAR AL COMENZAR
-          const token = `${evento.timestamp}:inicio`;
+          const momentoAviso = evento.timestamp - minutos * 60;
+          const token = `${evento.timestamp}:aviso:${minutos}`;
 
           if (enviados.has(token)) continue;
-          if (evento.timestamp < ahora - 120) continue;
-          if (evento.timestamp > ahora + 600) continue;
+          if (momentoAviso < ahora - 600) continue;
+          if (momentoAviso > ahora + 600) continue;
 
           tareas.push({
             evento,
             token,
+            momentoAviso,
+            esInicio: false,
+          });
+        }
+
+        // AVISO CUANDO COMIENZA EL EVENTO
+        const tokenInicio = `${evento.timestamp}:inicio`;
+
+        if (
+          !enviados.has(tokenInicio) &&
+          evento.timestamp >= ahora - 120 &&
+          evento.timestamp <= ahora
+        ) {
+          tareas.push({
+            evento,
+            token: tokenInicio,
             momentoAviso: evento.timestamp,
+            esInicio: true,
           });
         }
       }
@@ -415,7 +417,8 @@ async function revisarNotificaciones(client) {
       const grupo = tareas.filter(
         (t) =>
           t.momentoAviso >= primeraTarea.momentoAviso &&
-          t.momentoAviso <= primeraTarea.momentoAviso + 600,
+          t.momentoAviso <= primeraTarea.momentoAviso + 600 &&
+          (!t.esInicio || t.momentoAviso <= ahora),
       );
 
       const reclamadas = [];
@@ -461,7 +464,7 @@ async function revisarNotificaciones(client) {
         .setTitle("⏰ AVISOS DE PRÓXIMOS EVENTOS")
         .setDescription(
           `${listaEventos}\n\n` +
-          `📢 Los horarios están en hora server, y su tiempo faltante.`
+            `📢 Los horarios están en hora server, y su tiempo faltante.`,
         )
         .setFooter({
           text: "EventosMU • Notificaciones automáticas",
