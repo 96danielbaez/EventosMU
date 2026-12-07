@@ -376,8 +376,8 @@ async function revisarNotificaciones(client) {
           const token = `${evento.timestamp}:aviso:${minutos}`;
 
           if (enviados.has(token)) continue;
-          if (momentoAviso < ahora - 600) continue;
-          if (momentoAviso > ahora + 600) continue;
+          if (momentoAviso < ahora - 1800) continue;
+          if (momentoAviso > ahora + 1800) continue;
 
           tareas.push({
             evento,
@@ -418,7 +418,7 @@ async function revisarNotificaciones(client) {
         (t) =>
           t.esInicio === primeraTarea.esInicio &&
           t.momentoAviso >= primeraTarea.momentoAviso &&
-          t.momentoAviso <= primeraTarea.momentoAviso + 600 &&
+          t.momentoAviso <= primeraTarea.momentoAviso + 1800 &&
           (!t.esInicio || t.momentoAviso <= ahora),
       );
 
@@ -470,17 +470,11 @@ async function revisarNotificaciones(client) {
       const embed = new EmbedBuilder()
         .setColor(esInicio ? "#2ECC71" : settings.embedColor || "#AA151B")
         .setTitle(
-          esInicio ? "🟢 EVENTO / BOSS EN CURSO 🟢" : "⏰ AVISOS DE PRÓXIMOS EVENTOS",
-        )
-        .setDescription(
           esInicio
-            ? listaEventos
-            : `${listaEventos}\n\n📢 Los horarios están en hora server, y su tiempo faltante.`,
+            ? "🟢 EVENTO / BOSS EN CURSO 🟢"
+            : "⏰ AVISO AUTOMÁTICO DE PRÓXIMOS EVENTOS",
         )
-        .setFooter({
-          text: "EventosMU • Notificaciones automáticas",
-        })
-        .setTimestamp();
+        .setDescription(listaEventos);
 
       try {
         // UNA SOLA MENCIÓN PARA TODO EL GRUPO.
@@ -837,7 +831,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         `✅ Notificaciones configuradas.\n\n` +
           `📢 Canal: <#${canal.id}>\n` +
           `${descripcion}\n` +
-          `📦 Agrupación: 10 minutos.`,
+          `📦 Agrupación: 30 minutos.`,
       );
     }
 
