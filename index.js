@@ -335,6 +335,69 @@ function startAutoUpdate(client) {
 // SISTEMA INTELIGENTE DE NOTIFICACIONES
 let chatCheckerRunning = false;
 
+// Agrupar eventos cuya hora de inicio no supere 5 minutos
+// de diferencia respecto al primer evento del grupo.
+function agruparEventosPorInicio(eventos) {
+  const grupos = [];
+
+  for (const evento of eventos) {
+    let grupo = grupos[grupos.length - 1];
+
+    if (
+      !grupo ||
+      evento.timestamp - grupo[0].timestamp > 300
+    ) {
+      grupo = [];
+      grupos.push(grupo);
+    }
+
+    grupo.push(evento);
+  }
+
+  return grupos;
+}
+
+// Construir el Embed de cada etapa.
+function crearEmbedNotificacion(etapa, eventos, settings) {
+  const esInicio = etapa === "inicio";
+  const esFinalizado = etapa === "finalizado";
+
+  let titulo;
+
+  if (esFinalizado) {
+    titulo = "🏁 EVENTOS FINALIZADOS 🏁";
+  } else if (esInicio) {
+    titulo = "⚔️ EVENTOS EN CURSO ⚔️";
+  } else {
+    const minutos = Number(etapa.split(":")[1]);
+    titulo = `⏰ EVENTOS EN ${minutos} MINUTOS`;
+  }
+
+  const listaEventos = eventos
+    .map((evento) => {
+      const hora = formatTimeWithFlag(
+        evento.timestamp,
+        settings.ianaZone,
+        settings.timezone,
+      );
+
+      return `⚔️ **${evento.nombre}** — ${hora} (<t:${evento.timestamp}:R>)`;
+    })
+    .join("\n");
+
+  return new EmbedBuilder()
+    .setColor(
+      esFinalizado
+        ? "#808080"
+        : esInicio
+          ? "#2ECC71"
+          : settings.embedColor || "#AA151B",
+    )
+    .setTitle(titulo)
+    .setDescription(listaEventos);
+}
+
+
 async function revisarNotificaciones(client) {
   if (chatCheckerRunning) return;
 
@@ -354,139 +417,176 @@ async function revisarNotificaciones(client) {
 
       if (!canal || !canal.isTextBased() || !canal.send) continue;
 
-      const avisos = (settings.chatAvisos || [])
-        .map(Number)
-        .filter((n) => Number.isInteger(n) && n > 0);
+      const avisos = [
+        ...new Set(
+          (settings.chatAvisos || [])
+            .map(Number)
+            .filter((n) => Number.isInteger(n) && n > 0),
+        ),
+      ].sort((a, b) => b - a);
 
-      // Obtener los eventos del servidor.
       const eventos = await EventModel.find({
         guildId: settings.guildId,
+        timestamp: { $gte: ahora - 1800 },
       }).sort({ timestamp: 1 });
 
-      const tareas = [];
+      const grupos = agruparEventosPorInicio(eventos);
 
-      for (const evento of eventos) {
-        const enviados = new Set(evento.avisosEnviados || []);
-
-        // AVISOS PREVIOS AL EVENTO
-        for (const minutos of avisos) {
-          if (evento.timestamp <= ahora) continue;
-
-          const momentoAviso = evento.timestamp - minutos * 60;
-          const token = `${evento.timestamp}:aviso:${minutos}`;
-
-          if (enviados.has(token)) continue;
-          if (momentoAviso < ahora - 1800) continue;
-          if (momentoAviso > ahora + 1800) continue;
-
-          tareas.push({
-            evento,
-            token,
-            momentoAviso,
-            esInicio: false,
-          });
-        }
-
-        // AVISO CUANDO COMIENZA EL EVENTO
-        const tokenInicio = `${evento.timestamp}:inicio`;
-
-        if (
-          !enviados.has(tokenInicio) &&
-          evento.timestamp >= ahora - 120 &&
-          evento.timestamp <= ahora
-        ) {
-          tareas.push({
-            evento,
-            token: tokenInicio,
-            momentoAviso: evento.timestamp,
-            esInicio: true,
-          });
-        }
-      }
-
-      if (!tareas.length) continue;
-
-      tareas.sort((a, b) => a.momentoAviso - b.momentoAviso);
-
-      // Buscar el primer aviso que ya corresponde enviar.
-      const primeraTarea = tareas.find((t) => t.momentoAviso <= ahora);
-
-      if (!primeraTarea) continue;
-
-      // Agrupar todas las notificaciones dentro de 10 minutos.
-      const grupo = tareas.filter(
-        (t) =>
-          t.esInicio === primeraTarea.esInicio &&
-          t.momentoAviso >= primeraTarea.momentoAviso &&
-          t.momentoAviso <= primeraTarea.momentoAviso + 1800 &&
-          (!t.esInicio || t.momentoAviso <= ahora),
+      let estados = (settings.chatNotificationGroups || []).map(
+        (g) => ({ ...g }),
       );
 
-      const reclamadas = [];
+      let guardarEstados = false;
 
-      // Registrar cada aviso en MongoDB antes de enviarlo.
-      for (const tarea of grupo) {
-        const resultado = await EventModel.updateOne(
-          {
-            _id: tarea.evento._id,
-            avisosEnviados: { $ne: tarea.token },
-          },
-          {
-            $addToSet: {
-              avisosEnviados: tarea.token,
-            },
-          },
-        );
+      const clavesActuales = new Set(
+        grupos.map((grupo) => `${grupo[0]._id}:${grupo[0].timestamp}`),
+      );
 
-        if (resultado.modifiedCount === 1) {
-          reclamadas.push(tarea);
+      // Eliminar mensajes de grupos que ya no existen,
+      // excepto los que ya comenzaron y esperan finalizar.
+      const estadosVigentes = [];
+
+      for (const estado of estados) {
+        const esInicio = estado.etapa === "inicio";
+
+        const esAntiguo =
+          estado.finalizado &&
+          ahora - (estado.finalizadoEn || ahora) > 86400;
+
+        if (
+          (!clavesActuales.has(estado.key) && !esInicio) ||
+          esAntiguo
+        ) {
+          if (estado.messageId) {
+            const canalAnterior = await client.channels
+              .fetch(estado.channelId)
+              .catch(() => null);
+
+            if (canalAnterior?.messages) {
+              const mensajeAnterior = await canalAnterior.messages
+                .fetch(estado.messageId)
+                .catch(() => null);
+
+              if (mensajeAnterior) {
+                await mensajeAnterior.delete().catch(() => {});
+              }
+            }
+          }
+
+          guardarEstados = true;
+          continue;
         }
+
+        estadosVigentes.push(estado);
       }
 
-      if (!reclamadas.length) continue;
+      estados = estadosVigentes;
 
-      // Eliminar eventos repetidos de la lista.
-      const eventosAgrupados = [
-        ...new Map(
-          reclamadas.map((t) => [String(t.evento._id), t.evento]),
-        ).values(),
-      ].sort((a, b) => a.timestamp - b.timestamp);
+      // FINALIZAR grupos cuyo último evento comenzó hace 30 minutos.
+      for (const estado of estados) {
+        if (
+          estado.etapa !== "inicio" ||
+          estado.finalizado ||
+          ahora < estado.finalizarEn
+        ) {
+          continue;
+        }
 
-      const listaEventos = eventosAgrupados
-        .map((evento) => {
-          const horaServidor = formatTimeWithFlag(
-            evento.timestamp,
-            settings.ianaZone,
-            settings.timezone,
-          );
+        const canalEstado = await client.channels
+          .fetch(estado.channelId)
+          .catch(() => null);
 
-          return `⚔️ **${evento.nombre}** — ${horaServidor} (<t:${evento.timestamp}:R>)`;
-        })
-        .join("\n");
+        if (canalEstado?.messages) {
+          const mensaje = await canalEstado.messages
+            .fetch(estado.messageId)
+            .catch(() => null);
 
-      // Determinar si es un aviso de inicio.
-      const esInicio = primeraTarea.esInicio;
+          if (mensaje) {
+            const embed = crearEmbedNotificacion(
+              "finalizado",
+              estado.eventos,
+              settings,
+            );
 
-      const embed = new EmbedBuilder()
-        .setColor(esInicio ? "#2ECC71" : settings.embedColor || "#AA151B")
-        .setTitle(
-          esInicio
-            ? "🟢 EVENTO / BOSS EN CURSO 🟢"
-            : "⏰ AVISO AUTOMÁTICO DE PRÓXIMOS EVENTOS",
-        )
-        .setDescription(
-          esInicio
-            ? listaEventos
-            : `${listaEventos}\n\n📢 Los horarios están en hora server, y su tiempo faltante.`,
-        )
-        .setFooter({
-          text: "EventosMU • Notificaciones automáticas",
-        })
-        .setTimestamp();
+            await mensaje.edit({
+              embeds: [embed],
+            }).catch((error) => {
+              console.error("Error editando evento finalizado:", error);
+            });
+          }
+        }
 
-      try {
-        // UNA SOLA MENCIÓN PARA TODO EL GRUPO.
-        await canal.send({
+        estado.finalizado = true;
+        estado.finalizadoEn = ahora;
+        guardarEstados = true;
+      }
+
+      // PROCESAR CADA GRUPO INDEPENDIENTEMENTE.
+      for (const grupo of grupos) {
+        const primero = grupo[0];
+
+        const key = `${primero._id}:${primero.timestamp}`;
+
+        const estadoIndex = estados.findIndex(
+          (e) => e.key === key,
+        );
+
+        const estadoAnterior =
+          estadoIndex >= 0 ? estados[estadoIndex] : null;
+
+        // Si el grupo ya comenzó, no hay más etapas.
+        if (estadoAnterior?.etapa === "inicio") continue;
+
+        const ultimoInicio = Math.max(
+          ...grupo.map((e) => e.timestamp),
+        );
+
+        // Crear las etapas en orden cronológico.
+        const etapas = avisos.map((minutos) => ({
+          id: `aviso:${minutos}`,
+          listoEn: ultimoInicio - minutos * 60,
+        }));
+
+        etapas.push({
+          id: "inicio",
+          listoEn: ultimoInicio,
+        });
+
+        const indiceActual = estadoAnterior
+          ? etapas.findIndex(
+              (e) => e.id === estadoAnterior.etapa,
+            )
+          : -1;
+
+        // Elegir la etapa más avanzada que ya corresponde.
+        const etapasPendientes = etapas.filter(
+          (e, i) =>
+            i > indiceActual &&
+            e.listoEn <= ahora,
+        );
+
+        if (!etapasPendientes.length) continue;
+
+        const etapa = etapasPendientes[
+          etapasPendientes.length - 1
+        ];
+
+        const esInicio = etapa.id === "inicio";
+
+        const eventosGrupo = grupo.map((evento) => ({
+          nombre: evento.nombre,
+          timestamp: evento.timestamp,
+        }));
+
+        const embed = crearEmbedNotificacion(
+          etapa.id,
+          eventosGrupo,
+          settings,
+        );
+
+        // Publicar primero el mensaje nuevo para no perder
+        // el anterior si Discord rechaza el envío.
+        const mensajeNuevo = await canal.send({
           content: "@everyone",
           embeds: [embed],
           allowedMentions: {
@@ -494,23 +594,59 @@ async function revisarNotificaciones(client) {
           },
         });
 
-        console.log(
-          `Avisos agrupados enviados: ${eventosAgrupados.length} eventos en ${settings.guildId}`,
-        );
-      } catch (error) {
-        // Si falla Discord, liberar los avisos para reintentarlos.
-        for (const tarea of reclamadas) {
-          await EventModel.updateOne(
-            { _id: tarea.evento._id },
-            {
-              $pull: {
-                avisosEnviados: tarea.token,
-              },
-            },
-          );
+        const nuevoEstado = {
+          key,
+          etapa: etapa.id,
+          messageId: mensajeNuevo.id,
+          channelId: canal.id,
+          eventos: eventosGrupo,
+          finalizarEn: ultimoInicio + 1800,
+          finalizado: false,
+          finalizadoEn: null,
+        };
+
+        if (estadoIndex >= 0) {
+          estados[estadoIndex] = nuevoEstado;
+        } else {
+          estados.push(nuevoEstado);
         }
 
-        console.error("Error enviando avisos agrupados:", error);
+        settings.chatNotificationGroups = estados;
+
+        try {
+          await settings.save();
+        } catch (error) {
+          await mensajeNuevo.delete().catch(() => {});
+          throw error;
+        }
+
+        // Eliminar el mensaje anterior del mismo grupo.
+        if (estadoAnterior?.messageId) {
+          const canalAnterior = await client.channels
+            .fetch(estadoAnterior.channelId)
+            .catch(() => null);
+
+          if (canalAnterior?.messages) {
+            const mensajeAnterior = await canalAnterior.messages
+              .fetch(estadoAnterior.messageId)
+              .catch(() => null);
+
+            if (mensajeAnterior) {
+              await mensajeAnterior.delete().catch((error) => {
+                console.error("Error eliminando aviso anterior:", error);
+              });
+            }
+          }
+        }
+
+        console.log(
+          `Notificación ${etapa.id} enviada: ${eventosGrupo.length} eventos en ${settings.guildId}`,
+        );
+      }
+
+      if (guardarEstados) {
+        settings.chatNotificationGroups = estados;
+        await settings.save();
       }
     }
   } catch (error) {
@@ -519,6 +655,7 @@ async function revisarNotificaciones(client) {
     chatCheckerRunning = false;
   }
 }
+
 
 function startChatNotifications(client) {
   console.log("Sistema inteligente de notificaciones iniciado.");

@@ -24,6 +24,10 @@ const SettingsSchema = new mongoose.Schema({
     type: [Number],
     default: [],
   },
+  chatNotificationGroups: {
+    type: [mongoose.Schema.Types.Mixed],
+    default: [],
+  },
 });
 
 const EventSchema = new mongoose.Schema({
