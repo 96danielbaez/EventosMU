@@ -343,10 +343,7 @@ function agruparEventosPorInicio(eventos) {
   for (const evento of eventos) {
     let grupo = grupos[grupos.length - 1];
 
-    if (
-      !grupo ||
-      evento.timestamp - grupo[0].timestamp > 300
-    ) {
+    if (!grupo || evento.timestamp - grupo[0].timestamp > 300) {
       grupo = [];
       grupos.push(grupo);
     }
@@ -397,6 +394,33 @@ function crearEmbedNotificacion(etapa, eventos, settings) {
     .setDescription(listaEventos);
 }
 
+// Detectar si un mensaje fue eliminado de Discord.
+function esMensajeEliminado(error) {
+  return (
+    error?.code === 10008 ||
+    error?.status === 404 ||
+    /Unknown Message/i.test(String(error?.message || ""))
+  );
+}
+
+// Buscar un mensaje directamente en Discord.
+// Devuelve null si fue eliminado.
+async function obtenerMensajeNotificacion(canal, messageId) {
+  if (!messageId) return null;
+
+  try {
+    return await canal.messages.fetch({
+      message: messageId,
+      force: true,
+    });
+  } catch (error) {
+    if (esMensajeEliminado(error)) {
+      return null;
+    }
+
+    throw error;
+  }
+}
 
 async function revisarNotificaciones(client) {
   if (chatCheckerRunning) return;
@@ -432,9 +456,9 @@ async function revisarNotificaciones(client) {
 
       const grupos = agruparEventosPorInicio(eventos);
 
-      let estados = (settings.chatNotificationGroups || []).map(
-        (g) => ({ ...g }),
-      );
+      let estados = (settings.chatNotificationGroups || []).map((g) => ({
+        ...g,
+      }));
 
       let guardarEstados = false;
 
@@ -450,13 +474,9 @@ async function revisarNotificaciones(client) {
         const esInicio = estado.etapa === "inicio";
 
         const esAntiguo =
-          estado.finalizado &&
-          ahora - (estado.finalizadoEn || ahora) > 86400;
+          estado.finalizado && ahora - (estado.finalizadoEn || ahora) > 86400;
 
-        if (
-          (!clavesActuales.has(estado.key) && !esInicio) ||
-          esAntiguo
-        ) {
+        if ((!clavesActuales.has(estado.key) && !esInicio) || esAntiguo) {
           if (estado.messageId) {
             const canalAnterior = await client.channels
               .fetch(estado.channelId)
@@ -496,26 +516,82 @@ async function revisarNotificaciones(client) {
           .fetch(estado.channelId)
           .catch(() => null);
 
-        if (canalEstado?.messages) {
-          const mensaje = await canalEstado.messages
-            .fetch(estado.messageId)
-            .catch(() => null);
+        if (!canalEstado?.messages || !canalEstado.send) {
+          continue;
+        }
 
-          if (mensaje) {
-            const embed = crearEmbedNotificacion(
-              "finalizado",
-              estado.eventos,
-              settings,
-            );
+        let mensaje;
 
+        try {
+          mensaje = await obtenerMensajeNotificacion(
+            canalEstado,
+            estado.messageId,
+          );
+        } catch (error) {
+          console.error("Error buscando mensaje para finalizar:", error);
+          continue;
+        }
+
+        const embed = crearEmbedNotificacion(
+          "finalizado",
+          estado.eventos,
+          settings,
+        );
+
+        // Si existe, editarlo.
+        if (mensaje) {
+          try {
             await mensaje.edit({
               embeds: [embed],
-            }).catch((error) => {
-              console.error("Error editando evento finalizado:", error);
             });
+          } catch (error) {
+            if (!esMensajeEliminado(error)) {
+              console.error("Error editando evento finalizado:", error);
+              continue;
+            }
+
+            mensaje = null;
           }
         }
 
+        // Si fue eliminado, crear directamente el mensaje finalizado.
+        if (!mensaje) {
+          let mensajeNuevo;
+
+          try {
+            mensajeNuevo = await canalEstado.send({
+              embeds: [embed],
+            });
+          } catch (error) {
+            console.error("Error recuperando mensaje finalizado:", error);
+            continue;
+          }
+
+          const idAnterior = estado.messageId;
+          const finalizadoAnterior = estado.finalizado;
+          const fechaAnterior = estado.finalizadoEn;
+
+          estado.messageId = mensajeNuevo.id;
+          estado.finalizado = true;
+          estado.finalizadoEn = ahora;
+
+          settings.chatNotificationGroups = estados;
+
+          try {
+            await settings.save();
+          } catch (error) {
+            estado.messageId = idAnterior;
+            estado.finalizado = finalizadoAnterior;
+            estado.finalizadoEn = fechaAnterior;
+
+            await mensajeNuevo.delete().catch(() => {});
+            throw error;
+          }
+
+          continue;
+        }
+
+        // Marcar finalizado solamente después de editar correctamente.
         estado.finalizado = true;
         estado.finalizadoEn = ahora;
         guardarEstados = true;
@@ -527,19 +603,14 @@ async function revisarNotificaciones(client) {
 
         const key = `${primero._id}:${primero.timestamp}`;
 
-        const estadoIndex = estados.findIndex(
-          (e) => e.key === key,
-        );
+        const estadoIndex = estados.findIndex((e) => e.key === key);
 
-        const estadoAnterior =
-          estadoIndex >= 0 ? estados[estadoIndex] : null;
+        const estadoAnterior = estadoIndex >= 0 ? estados[estadoIndex] : null;
 
         // Si el grupo ya comenzó, no hay más etapas.
         if (estadoAnterior?.etapa === "inicio") continue;
 
-        const ultimoInicio = Math.max(
-          ...grupo.map((e) => e.timestamp),
-        );
+        const ultimoInicio = Math.max(...grupo.map((e) => e.timestamp));
 
         // Crear las etapas en orden cronológico.
         const etapas = avisos.map((minutos) => ({
@@ -553,23 +624,17 @@ async function revisarNotificaciones(client) {
         });
 
         const indiceActual = estadoAnterior
-          ? etapas.findIndex(
-              (e) => e.id === estadoAnterior.etapa,
-            )
+          ? etapas.findIndex((e) => e.id === estadoAnterior.etapa)
           : -1;
 
         // Elegir la etapa más avanzada que ya corresponde.
         const etapasPendientes = etapas.filter(
-          (e, i) =>
-            i > indiceActual &&
-            e.listoEn <= ahora,
+          (e, i) => i > indiceActual && e.listoEn <= ahora,
         );
 
         if (!etapasPendientes.length) continue;
 
-        const etapa = etapasPendientes[
-          etapasPendientes.length - 1
-        ];
+        const etapa = etapasPendientes[etapasPendientes.length - 1];
 
         const esInicio = etapa.id === "inicio";
 
@@ -578,11 +643,7 @@ async function revisarNotificaciones(client) {
           timestamp: evento.timestamp,
         }));
 
-        const embed = crearEmbedNotificacion(
-          etapa.id,
-          eventosGrupo,
-          settings,
-        );
+        const embed = crearEmbedNotificacion(etapa.id, eventosGrupo, settings);
 
         // Publicar primero el mensaje nuevo para no perder
         // el anterior si Discord rechaza el envío.
@@ -644,6 +705,75 @@ async function revisarNotificaciones(client) {
         );
       }
 
+      // RECUPERAR AUTOMÁTICAMENTE MENSAJES ELIMINADOS.
+      for (const estado of estados) {
+        if (!estado.channelId) continue;
+
+        const canalEstado = await client.channels
+          .fetch(estado.channelId)
+          .catch(() => null);
+
+        if (!canalEstado?.messages || !canalEstado.send) {
+          continue;
+        }
+
+        let mensaje;
+
+        try {
+          mensaje = await obtenerMensajeNotificacion(
+            canalEstado,
+            estado.messageId,
+          );
+        } catch (error) {
+          console.error("Error verificando mensaje del grupo:", error);
+          continue;
+        }
+
+        // Si todavía existe, no hacer nada.
+        if (mensaje) continue;
+
+        // Recuperar la etapa que realmente corresponde.
+        const etapaRecuperacion = estado.finalizado
+          ? "finalizado"
+          : estado.etapa;
+
+        if (!etapaRecuperacion) continue;
+
+        const embed = crearEmbedNotificacion(
+          etapaRecuperacion,
+          estado.eventos || [],
+          settings,
+        );
+
+        try {
+          // IMPORTANTE:
+          // No incluir @everyone al recuperar mensajes.
+          const mensajeNuevo = await canalEstado.send({
+            embeds: [embed],
+          });
+
+          const idAnterior = estado.messageId;
+          estado.messageId = mensajeNuevo.id;
+
+          settings.chatNotificationGroups = estados;
+
+          try {
+            await settings.save();
+          } catch (error) {
+            estado.messageId = idAnterior;
+
+            await mensajeNuevo.delete().catch(() => {});
+            throw error;
+          }
+
+          console.log(
+            `Mensaje recuperado: grupo=${estado.key}, etapa=${etapaRecuperacion}`,
+          );
+        } catch (error) {
+          console.error("Error recuperando notificación eliminada:", error);
+        }
+      }
+
       if (guardarEstados) {
         settings.chatNotificationGroups = estados;
         await settings.save();
@@ -655,7 +785,6 @@ async function revisarNotificaciones(client) {
     chatCheckerRunning = false;
   }
 }
-
 
 function startChatNotifications(client) {
   console.log("Sistema inteligente de notificaciones iniciado.");
