@@ -610,17 +610,18 @@ async function revisarNotificaciones(client) {
         // Si el grupo ya comenzó, no hay más etapas.
         if (estadoAnterior?.etapa === "inicio") continue;
 
+        const primerInicio = Math.min(...grupo.map((e) => e.timestamp));
         const ultimoInicio = Math.max(...grupo.map((e) => e.timestamp));
 
         // Crear las etapas en orden cronológico.
         const etapas = avisos.map((minutos) => ({
           id: `aviso:${minutos}`,
-          listoEn: ultimoInicio - minutos * 60,
+          listoEn: primerInicio - minutos * 60,
         }));
 
         etapas.push({
           id: "inicio",
-          listoEn: ultimoInicio,
+          listoEn: primerInicio,
         });
 
         const indiceActual = estadoAnterior
@@ -1105,7 +1106,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         `✅ Notificaciones configuradas.\n\n` +
           `📢 Canal: <#${canal.id}>\n` +
           `${descripcion}\n` +
-          `📦 Agrupación: 30 minutos.`,
+          `📦 Agrupación: 5 minutos.`,
       );
     }
 
