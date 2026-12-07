@@ -474,7 +474,15 @@ async function revisarNotificaciones(client) {
             ? "🟢 EVENTO / BOSS EN CURSO 🟢"
             : "⏰ AVISO AUTOMÁTICO DE PRÓXIMOS EVENTOS",
         )
-        .setDescription(listaEventos);
+        .setDescription(
+          esInicio
+            ? listaEventos
+            : `${listaEventos}\n\n📢 Los horarios están en hora server, y su tiempo faltante.`,
+        )
+        .setFooter({
+          text: "EventosMU • Notificaciones automáticas",
+        })
+        .setTimestamp();
 
       try {
         // UNA SOLA MENCIÓN PARA TODO EL GRUPO.
