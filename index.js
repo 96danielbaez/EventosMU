@@ -441,6 +441,13 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
   const seccion = (titulo, items) =>
     `**${titulo}**\n${items.join("\n")}`;
 
+  // Los finalizados solo se muestran cuando no quedan próximos ni en curso.
+  const mostrarFinalizados =
+    proximos60.length === 0 &&
+    proximos30.length === 0 &&
+    proximos15.length === 0 &&
+    enCurso.length === 0;
+
   // Mostrar únicamente las secciones que tienen eventos.
   // Los intervalos vacíos se ocultan automáticamente.
   const secciones = [
@@ -457,7 +464,9 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
       items: proximos15,
     },
     { titulo: "🔥 EN CURSO", items: enCurso },
-    { titulo: "🏁 FINALIZADO", items: finalizados },
+    ...(mostrarFinalizados
+      ? [{ titulo: "🏁 FINALIZADO", items: finalizados }]
+      : []),
   ].filter((grupo) => grupo.items.length > 0);
 
   let descripcion = secciones.length
@@ -509,7 +518,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
-  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v15";
+  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v16";
 
   let mensaje = null;
 
