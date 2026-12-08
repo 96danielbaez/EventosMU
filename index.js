@@ -472,8 +472,23 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
       "\n-# Lista recortada por el límite de Discord.";
   }
 
+  // Prioridad del color: EN CURSO > 15 MIN > 30 MIN > 60 MIN > FINALIZADO.
+  let colorPanel = settings.embedColor || "#AA151B";
+
+  if (enCurso.length > 0) {
+    colorPanel = "#2ECC71"; // Verde
+  } else if (proximos15.length > 0) {
+    colorPanel = "#E67E22"; // Naranja
+  } else if (proximos30.length > 0) {
+    colorPanel = "#F1C40F"; // Amarillo
+  } else if (proximos60.length > 0) {
+    colorPanel = "#9B59B6"; // Violeta
+  } else if (finalizados.length > 0) {
+    colorPanel = "#E74C3C"; // Rojo
+  }
+
   return new EmbedBuilder()
-    .setColor(settings.embedColor || "#AA151B")
+    .setColor(colorPanel)
     .setTitle("⚔️ PRÓXIMOS EVENTOS/BOSSES ⚔️")
     .setDescription(descripcion);
 }
@@ -494,7 +509,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
-  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v13";
+  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v14";
 
   let mensaje = null;
 
