@@ -419,7 +419,7 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     if (ahora < inicio + 1800) {
       enCurso.push(linea);
     } else if (ahora < inicio + 12600) {
-      finalizados.push(linea);
+      finalizados.push(`~~${linea}~~`);
     }
   }
 
