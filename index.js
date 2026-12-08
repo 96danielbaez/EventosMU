@@ -451,6 +451,17 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     }
   }
 
+  // Limitar la sección de próximos a hoy y mañana según la zona horaria configurada.
+  const ahoraTz = tzComponentsFromTimestamp(ahora, settings.timezone);
+  const limiteProximos = tzTimestampFromComponents(
+    ahoraTz.year,
+    ahoraTz.month,
+    ahoraTz.day + 2,
+    0,
+    0,
+    settings.timezone,
+  );
+
   const proximos = [];
   const enCurso = [];
   const finalizados = [];
@@ -465,7 +476,7 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     const linea = "• **[#" + evento.id + "] " + evento.nombre + "** — " +
       hora + " (<t:" + evento.timestamp + ":R>)";
 
-    if (restante > 0) {
+    if (restante > 0 && evento.timestamp < limiteProximos) {
       const aviso = avisos.find((minutos) => restante <= minutos * 60);
       proximos.push(
         aviso
