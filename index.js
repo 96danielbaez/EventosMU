@@ -395,20 +395,23 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     const horaTimestamp = `　${horaCargada} (<t:${inicio}:t>)`;
 
     if (inicio > ahora) {
-      // Hitos visuales dentro del mismo panel: el hash cambia al cruzar cada umbral.
       if (inicio < limiteProximos) {
         const restante = inicio - ahora;
-        let aviso = "";
+        let grupo = "";
 
-        if (restante <= 3600 && restante > 1800) {
-          aviso = " — PRÓXIMO EN 60 MIN";
-        } else if (restante <= 1800 && restante > 900) {
-          aviso = " — PRÓXIMO EN 30 MIN";
-        } else if (restante <= 900) {
-          aviso = " — PRÓXIMO EN 15 MIN";
+        if (restante <= 900) {
+          grupo = "15";
+        } else if (restante <= 1800) {
+          grupo = "30";
+        } else if (restante <= 3600) {
+          grupo = "60";
         }
 
-        proximos.push(`${linea}${aviso}\n${horaTimestamp}`);
+        proximos.push({
+          timestamp: inicio,
+          grupo,
+          texto: `${linea}\n${horaTimestamp}`,
+        });
       }
       continue;
     }
@@ -420,13 +423,14 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     }
   }
 
-  // Mostrar solo los 3 próximos y los 3 finalizados más recientes.
-  proximos.sort((a, b) => {
-    const ta = Number(a.match(/<t:(\d+):t>/)?.[1] || 0);
-    const tb = Number(b.match(/<t:(\d+):t>/)?.[1] || 0);
-    return ta - tb;
-  });
+  // Mantener los 3 eventos futuros más cercanos y agruparlos por tiempo restante.
+  proximos.sort((a, b) => a.timestamp - b.timestamp);
   proximos.splice(3);
+
+  const proximos60 = proximos.filter((evento) => evento.grupo === "60").map((evento) => evento.texto);
+  const proximos30 = proximos.filter((evento) => evento.grupo === "30").map((evento) => evento.texto);
+  const proximos15 = proximos.filter((evento) => evento.grupo === "15").map((evento) => evento.texto);
+  const proximosMasAdelante = proximos.filter((evento) => !evento.grupo).map((evento) => evento.texto);
 
   finalizados.sort((a, b) => {
     const ta = Number(a.match(/<t:(\d+):t>/)?.[1] || 0);
@@ -438,8 +442,16 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
   const seccion = (titulo, items) =>
     `**${titulo}**\n` + (items.length ? items.join("\n") : "-# Sin eventos");
 
+  const seccionProximos = [
+    "**⏰ PRÓXIMO**",
+    ...(proximosMasAdelante.length ? proximosMasAdelante : []),
+    seccion("PRÓXIMO EN 60 MIN", proximos60),
+    seccion("PRÓXIMO EN 30 MIN", proximos30),
+    seccion("PRÓXIMO EN 15 MIN", proximos15),
+  ].join("\n");
+
   let descripcion = [
-    seccion("⏰ PRÓXIMO", proximos),
+    seccionProximos,
     "━━━━━━━━━━━━━━━━━━━━",
     seccion("🔥 EN CURSO", enCurso),
     "━━━━━━━━━━━━━━━━━━━━",
@@ -476,7 +488,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
-  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v6";
+  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v7";
 
   let mensaje = null;
 
