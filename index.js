@@ -589,54 +589,77 @@ async function actualizarPanelChat(client, settings, ahora) {
     return;
   }
 
-  if (settings.chatPanelHash !== contenido) {
-    const actividadActual = await Settings.findOne({ guildId: settings.guildId })
-      .select("chatPanelLastHumanMessageId chatPanelLastPublishedActivityId")
-      .lean();
-    const ultimoMensajeHumano =
-      actividadActual?.chatPanelLastHumanMessageId || null;
-    const huboActividad =
-      ultimoMensajeHumano &&
-      ultimoMensajeHumano !==
-        (actividadActual?.chatPanelLastPublishedActivityId || null);
+  const actividadActual = await Settings.findOne({ guildId: settings.guildId })
+    .select("chatPanelLastHumanMessageId chatPanelLastPublishedActivityId")
+    .lean();
+  const ultimoMensajeHumano =
+    actividadActual?.chatPanelLastHumanMessageId || null;
+  let huboActividad =
+    Boolean(ultimoMensajeHumano) &&
+    ultimoMensajeHumano !==
+      (actividadActual?.chatPanelLastPublishedActivityId || null);
 
-    if (huboActividad && !soloFinalizados) {
-      // Solo se mueve al final cuando hubo mensajes humanos desde la publicación.
-      try {
-        await mensaje.delete();
-      } catch (error) {
-        if (!esMensajeEliminado(error)) {
-          console.error("No se pudo retirar el panel anterior:", error);
-          return;
-        }
-      }
-
-      settings.chatPanelMessageId = null;
-      settings.chatPanelHash = null;
-      await settings.save();
-
-      const actividadAlPublicar = await Settings.findOne({
-        guildId: settings.guildId,
-      })
-        .select("chatPanelLastHumanMessageId")
-        .lean();
-      const nuevo = await canal.send({ embeds: [embed] });
-      settings.chatPanelMessageId = nuevo.id;
-      settings.chatPanelHash = contenido;
-      settings.chatPanelLastPublishedActivityId =
-        actividadAlPublicar?.chatPanelLastHumanMessageId || null;
-      await settings.save();
-
-      console.log(
-        "Panel de eventos republicado por actividad para " + settings.guildId,
+  // Recuperar actividad ocurrida mientras el bot estuvo desconectado.
+  // También cubre el caso en que el registro de MessageCreate llegue tarde.
+  if (!huboActividad && !soloFinalizados) {
+    try {
+      const mensajesPosteriores = await canal.messages.fetch({
+        after: mensaje.id,
+        limit: 100,
+      });
+      huboActividad = mensajesPosteriores.some(
+        (msg) =>
+          msg.guild &&
+          msg.author &&
+          !msg.author.bot &&
+          !msg.webhookId &&
+          !msg.system,
       );
-    } else {
-      // Sin actividad, editar el mismo mensaje evita generar notificaciones.
-      await mensaje.edit({ embeds: [embed] });
-      settings.chatPanelHash = contenido;
-      await settings.save();
-      console.log("Panel de eventos editado para " + settings.guildId);
+    } catch (error) {
+      console.error(
+        "No se pudo comprobar la actividad posterior al panel:",
+        error,
+      );
     }
+  }
+
+  // La actividad se comprueba aunque el contenido no haya cambiado.
+  // Así el panel también vuelve al final si quedó tapado por mensajes del chat.
+  if (huboActividad && !soloFinalizados) {
+    try {
+      await mensaje.delete();
+    } catch (error) {
+      if (!esMensajeEliminado(error)) {
+        console.error("No se pudo retirar el panel anterior:", error);
+        return;
+      }
+    }
+
+    settings.chatPanelMessageId = null;
+    settings.chatPanelHash = null;
+    await settings.save();
+
+    const actividadAlPublicar = await Settings.findOne({
+      guildId: settings.guildId,
+    })
+      .select("chatPanelLastHumanMessageId")
+      .lean();
+    const nuevo = await canal.send({ embeds: [embed] });
+    settings.chatPanelMessageId = nuevo.id;
+    settings.chatPanelHash = contenido;
+    settings.chatPanelLastPublishedActivityId =
+      actividadAlPublicar?.chatPanelLastHumanMessageId || ultimoMensajeHumano;
+    await settings.save();
+
+    console.log(
+      "Panel de eventos republicado por actividad para " + settings.guildId,
+    );
+  } else if (settings.chatPanelHash !== contenido) {
+    // Sin actividad humana, editar el mismo mensaje evita generar notificaciones.
+    await mensaje.edit({ embeds: [embed] });
+    settings.chatPanelHash = contenido;
+    await settings.save();
+    console.log("Panel de eventos editado para " + settings.guildId);
   }
 }
 
