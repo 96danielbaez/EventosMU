@@ -22,6 +22,8 @@ const SettingsSchema = new mongoose.Schema({
   chatChannelId: String,
   chatPanelMessageId: String,
   chatPanelHash: String,
+  chatPanelLastHumanMessageId: String,
+  chatPanelLastPublishedActivityId: String,
   chatAvisos: {
     type: [Number],
     default: [],

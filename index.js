@@ -128,12 +128,41 @@ if (!BOT_TOKEN) {
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.GuildMembers,
   ],
 });
 
 const guildsTimeouts = new Map();
+
+// Registrar actividad humana únicamente en el canal configurado para /chat.
+// No se responde ni se publica nada al recibir un mensaje.
+client.on(Events.MessageCreate, async (message) => {
+  if (
+    !message.guild ||
+    !message.author ||
+    message.author.bot ||
+    message.webhookId ||
+    message.system
+  ) {
+    return;
+  }
+
+  try {
+    await Settings.updateOne(
+      {
+        guildId: message.guild.id,
+        chatChannelId: message.channelId,
+      },
+      {
+        $set: { chatPanelLastHumanMessageId: message.id },
+      },
+    );
+  } catch (error) {
+    console.error("Error registrando actividad del chat general:", error);
+  }
+});
 
 client.once(Events.ClientReady, async () => {
   console.log(`Conectado como ${client.user.tag}`);
@@ -541,36 +570,68 @@ async function actualizarPanelChat(client, settings, ahora) {
   }
 
   if (!mensaje) {
+    const actividadActual = await Settings.findOne({ guildId: settings.guildId })
+      .select("chatPanelLastHumanMessageId")
+      .lean();
     const nuevo = await canal.send({ embeds: [embed] });
     settings.chatPanelMessageId = nuevo.id;
     settings.chatPanelHash = contenido;
+    // La actividad previa a esta publicación no debe provocar una republicación.
+    settings.chatPanelLastPublishedActivityId =
+      actividadActual?.chatPanelLastHumanMessageId || null;
     await settings.save();
     console.log("Panel único de eventos creado para " + settings.guildId);
     return;
   }
 
   if (settings.chatPanelHash !== contenido) {
-    try {
-      await mensaje.delete();
-    } catch (error) {
-      if (!esMensajeEliminado(error)) {
-        console.error("No se pudo retirar el panel anterior:", error);
-        return;
+    const actividadActual = await Settings.findOne({ guildId: settings.guildId })
+      .select("chatPanelLastHumanMessageId chatPanelLastPublishedActivityId")
+      .lean();
+    const ultimoMensajeHumano =
+      actividadActual?.chatPanelLastHumanMessageId || null;
+    const huboActividad =
+      ultimoMensajeHumano &&
+      ultimoMensajeHumano !==
+        (actividadActual?.chatPanelLastPublishedActivityId || null);
+
+    if (huboActividad) {
+      // Solo se mueve al final cuando hubo mensajes humanos desde la publicación.
+      try {
+        await mensaje.delete();
+      } catch (error) {
+        if (!esMensajeEliminado(error)) {
+          console.error("No se pudo retirar el panel anterior:", error);
+          return;
+        }
       }
+
+      settings.chatPanelMessageId = null;
+      settings.chatPanelHash = null;
+      await settings.save();
+
+      const actividadAlPublicar = await Settings.findOne({
+        guildId: settings.guildId,
+      })
+        .select("chatPanelLastHumanMessageId")
+        .lean();
+      const nuevo = await canal.send({ embeds: [embed] });
+      settings.chatPanelMessageId = nuevo.id;
+      settings.chatPanelHash = contenido;
+      settings.chatPanelLastPublishedActivityId =
+        actividadAlPublicar?.chatPanelLastHumanMessageId || null;
+      await settings.save();
+
+      console.log(
+        "Panel de eventos republicado por actividad para " + settings.guildId,
+      );
+    } else {
+      // Sin actividad, editar el mismo mensaje evita generar notificaciones.
+      await mensaje.edit({ embeds: [embed] });
+      settings.chatPanelHash = contenido;
+      await settings.save();
+      console.log("Panel de eventos editado para " + settings.guildId);
     }
-
-    // Guardar el estado sin mensaje antes de publicar para poder recuperarse
-    // si Discord rechaza el envío; el siguiente ciclo lo volverá a crear.
-    settings.chatPanelMessageId = null;
-    settings.chatPanelHash = null;
-    await settings.save();
-
-    const nuevo = await canal.send({ embeds: [embed] });
-    settings.chatPanelMessageId = nuevo.id;
-    settings.chatPanelHash = contenido;
-    await settings.save();
-
-    console.log("Panel de eventos republicado para " + settings.guildId);
   }
 }
 
