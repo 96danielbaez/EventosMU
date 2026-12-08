@@ -20,6 +20,8 @@ const SettingsSchema = new mongoose.Schema({
     default: "all",
   },
   chatChannelId: String,
+  chatPanelMessageId: String,
+  chatPanelHash: String,
   chatAvisos: {
     type: [Number],
     default: [],
@@ -35,6 +37,7 @@ const EventSchema = new mongoose.Schema({
   id: Number,
   nombre: String,
   timestamp: Number,
+  lastOccurrenceTimestamp: Number,
   repeat: { type: String, enum: ["daily", "weekly"], default: null },
   userId: String,
   username: String,
