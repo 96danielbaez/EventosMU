@@ -497,7 +497,7 @@ async function actualizarPanelesChat(client) {
   try {
     const ahora = Math.floor(Date.now() / 1000);
     const configuraciones = await Settings.find({
-      chatChannelId: { $nin: [null, ""] },
+      chatChannelId: { $exists: true, $nin: [null, ""] },
     });
 
     for (const settings of configuraciones) {
