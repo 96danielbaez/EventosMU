@@ -397,21 +397,23 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     if (inicio > ahora) {
       if (inicio < limiteProximos) {
         const restante = inicio - ahora;
-        let grupo = "";
 
-        if (restante <= 900) {
-          grupo = "15";
-        } else if (restante <= 1800) {
-          grupo = "30";
-        } else if (restante <= 3600) {
-          grupo = "60";
+        // Mostrar únicamente eventos que comienzan dentro de los próximos 60 minutos.
+        if (restante <= 3600) {
+          let grupo = "60";
+
+          if (restante <= 900) {
+            grupo = "15";
+          } else if (restante <= 1800) {
+            grupo = "30";
+          }
+
+          proximos.push({
+            timestamp: inicio,
+            grupo,
+            texto: `${linea}\n${horaTimestamp}`,
+          });
         }
-
-        proximos.push({
-          timestamp: inicio,
-          grupo,
-          texto: `${linea}\n${horaTimestamp}`,
-        });
       }
       continue;
     }
@@ -423,14 +425,12 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     }
   }
 
-  // Mantener los 3 eventos futuros más cercanos y agruparlos por tiempo restante.
+  // Mostrar todos los eventos dentro de los próximos 60 minutos, ordenados por hora.
   proximos.sort((a, b) => a.timestamp - b.timestamp);
-  proximos.splice(3);
 
   const proximos60 = proximos.filter((evento) => evento.grupo === "60").map((evento) => evento.texto);
   const proximos30 = proximos.filter((evento) => evento.grupo === "30").map((evento) => evento.texto);
   const proximos15 = proximos.filter((evento) => evento.grupo === "15").map((evento) => evento.texto);
-  const proximosMasAdelante = proximos.filter((evento) => !evento.grupo).map((evento) => evento.texto);
 
   finalizados.sort((a, b) => {
     const ta = Number(a.match(/<t:(\d+):t>/)?.[1] || 0);
@@ -444,7 +444,6 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
 
   const seccionProximos = [
     "**⏰ PRÓXIMO**",
-    ...(proximosMasAdelante.length ? proximosMasAdelante : []),
     seccion("PRÓXIMO EN 60 MIN", proximos60),
     seccion("PRÓXIMO EN 30 MIN", proximos30),
     seccion("PRÓXIMO EN 15 MIN", proximos15),
@@ -488,7 +487,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
-  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v7";
+  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v8";
 
   let mensaje = null;
 
