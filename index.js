@@ -432,8 +432,8 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
   const proximos15 = proximos.filter((evento) => evento.grupo === "15").map((evento) => evento.texto);
 
   finalizados.sort((a, b) => {
-    const ta = Number(a.match(/<t:(\d+):t>/)?.[1] || 0);
-    const tb = Number(b.match(/<t:(\d+):t>/)?.[1] || 0);
+    const ta = Number(a.match(/<t:(\d+):R>/)?.[1] || 0);
+    const tb = Number(b.match(/<t:(\d+):R>/)?.[1] || 0);
     return tb - ta;
   });
   finalizados.splice(3);
