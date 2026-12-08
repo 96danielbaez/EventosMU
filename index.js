@@ -444,7 +444,7 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
   let descripcion = [
     seccion("⏰ PRÓXIMO", proximos),
     "━━━━━━━━━━━━━━━━━━━━",
-    seccion("⚔️ EN CURSO", enCurso),
+    seccion("🔥 EN CURSO", enCurso),
     "━━━━━━━━━━━━━━━━━━━━",
     seccion("🏁 FINALIZADO", finalizados),
     "",
