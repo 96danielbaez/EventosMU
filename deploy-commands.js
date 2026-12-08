@@ -16,7 +16,7 @@ const commands = [
       option.setName("canal").setDescription("Canal destino").setRequired(true),
     ),
 
-    // COMANDO PARA CONFIGURAR NOTIFICACIONES
+    // COMANDO PARA CONFIGURAR EL PANEL ÚNICO DE EVENTOS
 new SlashCommandBuilder()
   .setName("chat")
   .setDescription("Configura el panel único de eventos.")
