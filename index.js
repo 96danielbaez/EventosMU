@@ -136,7 +136,8 @@ const client = new Client({
 
 const guildsTimeouts = new Map();
 
-// Registrar actividad humana en el canal de horarios sin publicar ni editar mensajes.
+// Registrar actividad humana únicamente en el canal configurado para /chat.
+// No se responde ni se publica nada al recibir un mensaje.
 client.on(Events.MessageCreate, async (message) => {
   if (
     !message.guild ||
@@ -152,14 +153,14 @@ client.on(Events.MessageCreate, async (message) => {
     await Settings.updateOne(
       {
         guildId: message.guild.id,
-        channelId: message.channelId,
+        chatChannelId: message.channelId,
       },
       {
-        $set: { lastHumanMessageId: message.id },
+        $set: { chatPanelLastHumanMessageId: message.id },
       },
     );
   } catch (error) {
-    console.error("Error registrando actividad del canal de horarios:", error);
+    console.error("Error registrando actividad del chat general:", error);
   }
 });
 
@@ -170,7 +171,7 @@ client.once(Events.ClientReady, async () => {
   startChatPanelUpdater(client);
 });
 
-async function actualizarMensaje(client, guildId, updaterId = null, republicarSiHuboActividad = false) {
+async function actualizarMensaje(client, guildId, updaterId = null) {
   const settings = await getSettings(guildId);
   if (!settings.channelId) return false;
 
@@ -271,54 +272,6 @@ async function actualizarMensaje(client, guildId, updaterId = null, republicarSi
       visualMode,
     );
 
-    const publicarNuevoMensaje = async () => {
-      // Tomar el último mensaje humano justo antes de publicar. Así, la actividad
-      // ocurrida antes de esta publicación no provoca otra republicación posterior.
-      const actividad = await Settings.findOne({ guildId })
-        .select("lastHumanMessageId")
-        .lean();
-
-      const nuevoMensaje = await channel.send({ embeds: [embed] });
-      settings.messageId = nuevoMensaje.id;
-      settings.lastPublishedAfterMessageId =
-        actividad?.lastHumanMessageId || null;
-      await settings.save();
-      return nuevoMensaje;
-    };
-
-    // Solo las actualizaciones automáticas programadas pueden republicar.
-    // Los comandos administrativos y cambios de eventos siempre editan el mensaje.
-    if (existingMessage && republicarSiHuboActividad) {
-      const actividad = await Settings.findOne({ guildId })
-        .select("lastHumanMessageId")
-        .lean();
-      const huboActividad =
-        actividad?.lastHumanMessageId &&
-        actividad.lastHumanMessageId !== settings.lastPublishedAfterMessageId;
-
-      if (huboActividad) {
-        try {
-          await existingMessage.delete();
-        } catch (deleteError) {
-          const isMissingMessage =
-            deleteError?.code === 10008 ||
-            deleteError?.status === 404 ||
-            /Unknown Message|Unknown Channel/i.test(
-              String(deleteError?.message || ""),
-            );
-
-          if (!isMissingMessage) throw deleteError;
-        }
-
-        settings.messageId = null;
-        await settings.save();
-        existingMessage = null;
-        console.log(
-          `Se republicará el embed de horarios por actividad en guild=${guildId}.`,
-        );
-      }
-    }
-
     if (existingMessage) {
       try {
         await existingMessage.edit({ embeds: [embed] });
@@ -333,13 +286,18 @@ async function actualizarMensaje(client, guildId, updaterId = null, republicarSi
         if (isMissingMessage) {
           settings.messageId = null;
           await settings.save().catch(() => {});
-          await publicarNuevoMensaje();
+
+          const m = await channel.send({ embeds: [embed] });
+          settings.messageId = m.id;
+          await settings.save();
         } else {
           throw editError;
         }
       }
     } else {
-      await publicarNuevoMensaje();
+      const m = await channel.send({ embeds: [embed] });
+      settings.messageId = m.id;
+      await settings.save();
     }
 
     if (guildsTimeouts.has(guildId)) {
@@ -375,7 +333,7 @@ async function actualizarMensaje(client, guildId, updaterId = null, republicarSi
     const finalDelay = Math.max(0, Math.min(delay, MAX_DELAY));
 
     const timer = setTimeout(
-      () => actualizarMensaje(client, guildId, null, true),
+      () => actualizarMensaje(client, guildId),
       finalDelay,
     );
     guildsTimeouts.set(guildId, timer);
@@ -615,33 +573,52 @@ async function actualizarPanelChat(client, settings, ahora) {
     const nuevo = await canal.send({ embeds: [embed] });
     settings.chatPanelMessageId = nuevo.id;
     settings.chatPanelHash = contenido;
+    // La actividad previa a esta publicación no debe provocar una republicación.
+    settings.chatPanelLastPublishedActivityId =
+      settings.chatPanelLastHumanMessageId || null;
     await settings.save();
     console.log("Panel único de eventos creado para " + settings.guildId);
     return;
   }
 
   if (settings.chatPanelHash !== contenido) {
-    try {
-      await mensaje.delete();
-    } catch (error) {
-      if (!esMensajeEliminado(error)) {
-        console.error("No se pudo retirar el panel anterior:", error);
-        return;
+    const huboActividad =
+      settings.chatPanelLastHumanMessageId &&
+      settings.chatPanelLastHumanMessageId !==
+        settings.chatPanelLastPublishedActivityId;
+
+    if (huboActividad) {
+      // Solo se mueve al final cuando hubo mensajes humanos desde la publicación.
+      try {
+        await mensaje.delete();
+      } catch (error) {
+        if (!esMensajeEliminado(error)) {
+          console.error("No se pudo retirar el panel anterior:", error);
+          return;
+        }
       }
+
+      settings.chatPanelMessageId = null;
+      settings.chatPanelHash = null;
+      await settings.save();
+
+      const nuevo = await canal.send({ embeds: [embed] });
+      settings.chatPanelMessageId = nuevo.id;
+      settings.chatPanelHash = contenido;
+      settings.chatPanelLastPublishedActivityId =
+        settings.chatPanelLastHumanMessageId || null;
+      await settings.save();
+
+      console.log(
+        "Panel de eventos republicado por actividad para " + settings.guildId,
+      );
+    } else {
+      // Sin actividad, editar el mismo mensaje evita generar notificaciones.
+      await mensaje.edit({ embeds: [embed] });
+      settings.chatPanelHash = contenido;
+      await settings.save();
+      console.log("Panel de eventos editado para " + settings.guildId);
     }
-
-    // Guardar el estado sin mensaje antes de publicar para poder recuperarse
-    // si Discord rechaza el envío; el siguiente ciclo lo volverá a crear.
-    settings.chatPanelMessageId = null;
-    settings.chatPanelHash = null;
-    await settings.save();
-
-    const nuevo = await canal.send({ embeds: [embed] });
-    settings.chatPanelMessageId = nuevo.id;
-    settings.chatPanelHash = contenido;
-    await settings.save();
-
-    console.log("Panel de eventos republicado para " + settings.guildId);
   }
 }
 
