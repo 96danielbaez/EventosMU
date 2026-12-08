@@ -128,12 +128,40 @@ if (!BOT_TOKEN) {
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.GuildMembers,
   ],
 });
 
 const guildsTimeouts = new Map();
+
+// Registrar actividad humana en el canal de horarios sin publicar ni editar mensajes.
+client.on(Events.MessageCreate, async (message) => {
+  if (
+    !message.guild ||
+    !message.author ||
+    message.author.bot ||
+    message.webhookId ||
+    message.system
+  ) {
+    return;
+  }
+
+  try {
+    await Settings.updateOne(
+      {
+        guildId: message.guild.id,
+        channelId: message.channelId,
+      },
+      {
+        $set: { lastHumanMessageId: message.id },
+      },
+    );
+  } catch (error) {
+    console.error("Error registrando actividad del canal de horarios:", error);
+  }
+});
 
 client.once(Events.ClientReady, async () => {
   console.log(`Conectado como ${client.user.tag}`);
@@ -142,7 +170,7 @@ client.once(Events.ClientReady, async () => {
   startChatPanelUpdater(client);
 });
 
-async function actualizarMensaje(client, guildId, updaterId = null) {
+async function actualizarMensaje(client, guildId, updaterId = null, republicarSiHuboActividad = false) {
   const settings = await getSettings(guildId);
   if (!settings.channelId) return false;
 
@@ -243,6 +271,54 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
       visualMode,
     );
 
+    const publicarNuevoMensaje = async () => {
+      // Tomar el último mensaje humano justo antes de publicar. Así, la actividad
+      // ocurrida antes de esta publicación no provoca otra republicación posterior.
+      const actividad = await Settings.findOne({ guildId })
+        .select("lastHumanMessageId")
+        .lean();
+
+      const nuevoMensaje = await channel.send({ embeds: [embed] });
+      settings.messageId = nuevoMensaje.id;
+      settings.lastPublishedAfterMessageId =
+        actividad?.lastHumanMessageId || null;
+      await settings.save();
+      return nuevoMensaje;
+    };
+
+    // Solo las actualizaciones automáticas programadas pueden republicar.
+    // Los comandos administrativos y cambios de eventos siempre editan el mensaje.
+    if (existingMessage && republicarSiHuboActividad) {
+      const actividad = await Settings.findOne({ guildId })
+        .select("lastHumanMessageId")
+        .lean();
+      const huboActividad =
+        actividad?.lastHumanMessageId &&
+        actividad.lastHumanMessageId !== settings.lastPublishedAfterMessageId;
+
+      if (huboActividad) {
+        try {
+          await existingMessage.delete();
+        } catch (deleteError) {
+          const isMissingMessage =
+            deleteError?.code === 10008 ||
+            deleteError?.status === 404 ||
+            /Unknown Message|Unknown Channel/i.test(
+              String(deleteError?.message || ""),
+            );
+
+          if (!isMissingMessage) throw deleteError;
+        }
+
+        settings.messageId = null;
+        await settings.save();
+        existingMessage = null;
+        console.log(
+          `Se republicará el embed de horarios por actividad en guild=${guildId}.`,
+        );
+      }
+    }
+
     if (existingMessage) {
       try {
         await existingMessage.edit({ embeds: [embed] });
@@ -257,18 +333,13 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
         if (isMissingMessage) {
           settings.messageId = null;
           await settings.save().catch(() => {});
-
-          const m = await channel.send({ embeds: [embed] });
-          settings.messageId = m.id;
-          await settings.save();
+          await publicarNuevoMensaje();
         } else {
           throw editError;
         }
       }
     } else {
-      const m = await channel.send({ embeds: [embed] });
-      settings.messageId = m.id;
-      await settings.save();
+      await publicarNuevoMensaje();
     }
 
     if (guildsTimeouts.has(guildId)) {
@@ -304,7 +375,7 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
     const finalDelay = Math.max(0, Math.min(delay, MAX_DELAY));
 
     const timer = setTimeout(
-      () => actualizarMensaje(client, guildId),
+      () => actualizarMensaje(client, guildId, null, true),
       finalDelay,
     );
     guildsTimeouts.set(guildId, timer);
