@@ -398,8 +398,21 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
       `• **[#${evento.id}] ${evento.nombre}** — ${hora} (<t:${inicio}:R>)`;
 
     if (inicio > ahora) {
-      // Los eventos de días posteriores no se muestran como "en curso".
-      if (inicio < limiteProximos) proximos.push(linea);
+      // Hitos visuales dentro del mismo panel: el hash cambia al cruzar cada umbral.
+      if (inicio < limiteProximos) {
+        const restante = inicio - ahora;
+        let aviso = "";
+
+        if (restante <= 3600 && restante > 1800) {
+          aviso = " — 🟡 COMIENZA EN 60 MIN";
+        } else if (restante <= 1800 && restante > 900) {
+          aviso = " — 🟠 COMIENZA EN 30 MIN";
+        } else if (restante <= 900) {
+          aviso = " — 🔴 COMIENZA EN 15 MIN";
+        }
+
+        proximos.push(linea + aviso);
+      }
       continue;
     }
 
@@ -435,8 +448,8 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     .setDescription(descripcion);
 }
 
-// Editar siempre el mismo mensaje. Solo se crea uno si todavía no existe
-// o si alguien eliminó manualmente el panel.
+// Mantener un único panel activo. Si cambia su contenido, borrar el anterior
+// y publicar el actualizado al final del canal para que vuelva a quedar visible.
 async function actualizarPanelChat(client, settings, ahora) {
   const canal = await client.channels
     .fetch(settings.chatChannelId)
@@ -482,9 +495,27 @@ async function actualizarPanelChat(client, settings, ahora) {
   }
 
   if (settings.chatPanelHash !== contenido) {
-    await mensaje.edit({ embeds: [embed] });
+    try {
+      await mensaje.delete();
+    } catch (error) {
+      if (!esMensajeEliminado(error)) {
+        console.error("No se pudo retirar el panel anterior:", error);
+        return;
+      }
+    }
+
+    // Guardar el estado sin mensaje antes de publicar para poder recuperarse
+    // si Discord rechaza el envío; el siguiente ciclo lo volverá a crear.
+    settings.chatPanelMessageId = null;
+    settings.chatPanelHash = null;
+    await settings.save();
+
+    const nuevo = await canal.send({ embeds: [embed] });
+    settings.chatPanelMessageId = nuevo.id;
     settings.chatPanelHash = contenido;
     await settings.save();
+
+    console.log("Panel de eventos republicado para " + settings.guildId);
   }
 }
 
