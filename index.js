@@ -704,6 +704,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     }
     await settings.save();
   }
+}
 
 // Actualizar los paneles configurados; no envía avisos ni mensajes auxiliares.
 async function actualizarPanelesChat(client) {
