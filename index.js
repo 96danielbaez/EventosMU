@@ -554,8 +554,8 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
   };
 }
 
-// Mantener un único panel activo. Si cambia su contenido, borrar el anterior
-// y publicar el actualizado al final del canal para que vuelva a quedar visible.
+// Mantener un único panel activo. Solo republicar al cambiar el estado de un evento
+// y si hubo actividad humana desde la última publicación.
 async function actualizarPanelChat(client, settings, ahora) {
   const canal = await client.channels
     .fetch(settings.chatChannelId)
@@ -619,6 +619,7 @@ async function actualizarPanelChat(client, settings, ahora) {
   // La actividad del chat solo importa cuando cambia el estado de algún evento.
   // Los estados se comparan sin incluir el contador de tiempo ni el pie dinámico.
   const huboCambioEstado =
+    Boolean(settings.chatPanelStateHash) &&
     settings.chatPanelStateHash !== estadoHash;
   let huboActividad = false;
 
@@ -699,9 +700,8 @@ async function actualizarPanelChat(client, settings, ahora) {
       console.log("Panel de eventos editado para " + settings.guildId);
     }
 
-    if (huboCambioEstado) {
-      settings.chatPanelStateHash = estadoHash;
-    }
+    // También inicializa el estado en instalaciones que aún no tenían este dato.
+    settings.chatPanelStateHash = estadoHash;
     await settings.save();
   }
 }
