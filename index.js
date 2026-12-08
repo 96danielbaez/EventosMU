@@ -14,6 +14,7 @@ const {
   Settings,
   EventModel,
   getSettings,
+  connectDB,
   ensureDisplayModeMigration,
   getNextEventId,
 } = require("./src/db");
@@ -614,7 +615,17 @@ function startChatPanelUpdater(client) {
 
 async function tienePermiso(interaction) {
   const settings = await getSettings(interaction.guild.id);
-  if (!settings.roleId) return true;
+
+  // Si no hay un rol configurado, solo el propietario o un administrador
+  // puede administrar eventos. Evita dejar los comandos abiertos a todos.
+  if (!settings.roleId) {
+    const isOwner = interaction.guild.ownerId === interaction.user.id;
+    const isAdmin = interaction.member.permissions.has(
+      PermissionsBitField.Flags.Administrator,
+    );
+    return isOwner || isAdmin;
+  }
+
   return interaction.member.roles.cache.has(settings.roleId);
 }
 
@@ -736,9 +747,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const offset = settings.timezone;
         const nowSec = Math.floor(Date.now() / 1000);
         const nowTz = tzComponentsFromTimestamp(nowSec, offset);
+        const eventosPreparados = [];
+        const dayMap = {
+          domingo: 0,
+          lunes: 1,
+          martes: 2,
+          miercoles: 3,
+          miércoles: 3,
+          jueves: 4,
+          viernes: 5,
+          sabado: 6,
+          sábado: 6,
+        };
 
-        await EventModel.deleteMany({ guildId: interaction.guild.id });
-
+        // Validar y preparar toda la hoja antes de modificar los eventos actuales.
         for (const row of rows) {
           const nombre = String(row.evento || "").trim();
           const horario = String(row.horario || "").trim();
@@ -751,18 +773,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
           if (!nombre || !horario || !TIME_RE.test(horario)) continue;
 
           const [h, m] = horario.split(":").map(Number);
-          const dayMap = {
-            domingo: 0,
-            lunes: 1,
-            martes: 2,
-            miercoles: 3,
-            miércoles: 3,
-            jueves: 4,
-            viernes: 5,
-            sabado: 6,
-            sábado: 6,
-          };
-
           let timestamp;
           let repeatType = null;
 
@@ -792,18 +802,39 @@ client.on(Events.InteractionCreate, async (interaction) => {
             if (repetir) repeatType = "daily";
           }
 
-          const id = await getNextEventId(interaction.guild.id);
-          const evento = new EventModel({
+          if (!Number.isFinite(timestamp)) continue;
+
+          eventosPreparados.push({
             guildId: interaction.guild.id,
-            id,
+            id: eventosPreparados.length + 1,
             nombre: nombre.toUpperCase(),
             timestamp,
             repeat: repeatType,
             userId: interaction.user.id,
             username: interaction.user.username,
           });
+        }
 
-          await evento.save();
+        if (!eventosPreparados.length) {
+          return await replyAndDelete(
+            interaction,
+            "❌ La hoja no contiene eventos válidos. No se modificaron los horarios actuales.",
+          );
+        }
+
+        // El reemplazo se realiza en una transacción: si falla la inserción,
+        // MongoDB revierte también el borrado y conserva los eventos anteriores.
+        const session = await EventModel.startSession();
+        try {
+          await session.withTransaction(async () => {
+            await EventModel.deleteMany(
+              { guildId: interaction.guild.id },
+              { session },
+            );
+            await EventModel.insertMany(eventosPreparados, { session });
+          });
+        } finally {
+          await session.endSession();
         }
 
         await actualizarMensaje(
@@ -1439,7 +1470,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
-client.login(BOT_TOKEN).catch((err) => {
-  console.error("Error al iniciar el bot:", err);
-  process.exit(1);
-});
+async function iniciarBot() {
+  try {
+    // No iniciar Discord ni sus tareas periódicas hasta confirmar MongoDB.
+    await connectDB();
+    await client.login(BOT_TOKEN);
+  } catch (err) {
+    console.error("Error al iniciar el bot:", err);
+    process.exit(1);
+  }
+}
+
+iniciarBot();
