@@ -467,7 +467,7 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
 
   return new EmbedBuilder()
     .setColor(settings.embedColor || "#AA151B")
-    .setTitle("📅 PANEL DE EVENTOS")
+    .setTitle("⚔️ PRÓXIMOS EVENTOS/BOSSES ⚔️")
     .setDescription(descripcion);
 }
 
