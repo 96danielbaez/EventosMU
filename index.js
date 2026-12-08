@@ -552,9 +552,8 @@ async function actualizarPanelChat(client, settings, ahora) {
   const soloFinalizados = embed.data.description?.includes("**[🏁]  FINALIZADO**") ?? false;
   // El hash no incluye el pie dinámico: así no se edita el panel cada minuto.
   const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v17";
-  const horaActualizacion = tzComponentsFromTimestamp(ahora, settings.timezone);
-  const horaFooter = `${String(horaActualizacion.hour).padStart(2, "0")}:${String(horaActualizacion.minute).padStart(2, "0")}`;
-  embed.setFooter({ text: `EventosMU • Última actualización: ${horaFooter}` });
+  embed.setFooter({ text: "EventosMU" });
+  embed.setTimestamp(new Date(ahora * 1000));
 
   let mensaje = null;
 
