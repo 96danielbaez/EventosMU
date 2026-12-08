@@ -392,7 +392,7 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     const inicio = evento.timestamp;
     const horaBot = tzComponentsFromTimestamp(inicio, settings.timezone);
     const horaCargada = `${String(horaBot.hour).padStart(2, "0")}:${String(horaBot.minute).padStart(2, "0")}`;
-    const linea = `• **${evento.nombre}** -- ${horaCargada} (<t:${inicio}:R>)`;
+    const linea = `**${evento.nombre}** ➜ ${horaCargada} (<t:${inicio}:R>)`;
 
     if (inicio > ahora) {
       if (inicio < limiteProximos) {
@@ -453,25 +453,25 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
   // Los intervalos vacíos se ocultan automáticamente.
   const secciones = [
     {
-      titulo: "[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 60 MIN",
+      titulo: "[⏰]  PRÓXIMO EN 60 MIN",
       items: proximos60,
     },
     {
-      titulo: "[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 30 MIN",
+      titulo: "[⏰]  PRÓXIMO EN 30 MIN",
       items: proximos30,
     },
     {
-      titulo: "[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 15 MIN",
+      titulo: "[⏰]  PRÓXIMO EN 15 MIN",
       items: proximos15,
     },
-    { titulo: "🔥 EN CURSO", items: enCurso },
+    { titulo: "[🔥]  EN CURSO", items: enCurso },
     ...(mostrarFinalizados
-      ? [{ titulo: "🏁 FINALIZADO", items: finalizados }]
+      ? [{ titulo: "[🏁]  FINALIZADO", items: finalizados }]
       : []),
   ].filter((grupo) => grupo.items.length > 0);
 
   let descripcion = secciones.length
-    ? secciones.map((grupo) => seccion(grupo.titulo, grupo.items)).join("\n\n━━━━━━━━━━━━━━━━━━━━\n\n")
+    ? secciones.map((grupo) => seccion(grupo.titulo, grupo.items)).join("\n\n✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦\n\n")
     : "😴 **No hay eventos para mostrar.**";
 
   descripcion += "\n\n-# Este panel se actualiza automáticamente.";
