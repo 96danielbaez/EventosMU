@@ -491,7 +491,7 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     "━━━━━━━━━━━━━━━━━━━━",
     seccion("🏁 EVENTOS FINALIZADOS", finalizados),
     "",
-    "-# Última actualización: <t:" + ahora + ":t>",
+    "-# Este panel se actualiza automáticamente.",
   ].join("\n");
 
   if (descripcion.length > 3900) {
@@ -587,9 +587,9 @@ async function revisarNotificaciones(client) {
       }).sort({ timestamp: 1 });
 
       const grupos = agruparEventosPorInicio(eventos);
-      let estados = (settings.chatNotificationGroups || []).map((g) => ({
-        ...g,
-      }));
+      const estadosOriginales = settings.chatNotificationGroups || [];
+      let estados = estadosOriginales.map((g) => ({ ...g }));
+      let cambiosEstados = false;
 
       const clavesActuales = new Set(
         grupos.map((grupo) => String(grupo[0]._id) + ":" + grupo[0].timestamp),
@@ -606,6 +606,7 @@ async function revisarNotificaciones(client) {
           ahora >= finPrevisto + 10800;
 
         if (!claveVigente || retencionVencida) {
+          cambiosEstados = true;
           if (estado.messageId && estado.channelId) {
             const canalAnterior = await client.channels
               .fetch(estado.channelId)
@@ -624,8 +625,9 @@ async function revisarNotificaciones(client) {
           continue;
         }
 
-        if (estado.finalizado) {
+        if (estado.finalizado && estado.etapa !== "finalizado") {
           estado.etapa = "finalizado";
+          cambiosEstados = true;
         }
 
         estadosVigentes.push(estado);
@@ -797,8 +799,10 @@ async function revisarNotificaciones(client) {
         }
       }
 
-      settings.chatNotificationGroups = estados;
-      await settings.save();
+      if (cambiosEstados) {
+        settings.chatNotificationGroups = estados;
+        await settings.save();
+      }
 
       try {
         await actualizarPanelChat(client, settings, ahora);
