@@ -11,8 +11,6 @@ const SettingsSchema = new mongoose.Schema({
   ianaZone: { type: String, default: "Europe/Madrid" },
   roleId: String,
   messageId: String,
-  lastHumanMessageId: String,
-  lastPublishedAfterMessageId: String,
   additionalText: String,
   lastUpdatedBy: String,
   embedColor: { type: String, default: "#6c04f3" },
@@ -24,6 +22,8 @@ const SettingsSchema = new mongoose.Schema({
   chatChannelId: String,
   chatPanelMessageId: String,
   chatPanelHash: String,
+  chatPanelLastHumanMessageId: String,
+  chatPanelLastPublishedActivityId: String,
   chatAvisos: {
     type: [Number],
     default: [],
