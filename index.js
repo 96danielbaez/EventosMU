@@ -443,7 +443,6 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     `**${titulo}**\n` + (items.length ? items.join("\n") : "-# Sin eventos");
 
   const seccionProximos = [
-    "**[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO**",
     seccion("[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 60 MIN", proximos60),
     seccion("[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 30 MIN", proximos30),
     seccion("[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 15 MIN", proximos15),
@@ -487,7 +486,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
-  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v9";
+  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v10";
 
   let mensaje = null;
 
