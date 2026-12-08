@@ -423,6 +423,21 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     }
   }
 
+  // Mostrar solo los 3 próximos y los 3 finalizados más recientes.
+  proximos.sort((a, b) => {
+    const ta = Number(a.match(/<t:(\d+):R>/)?.[1] || 0);
+    const tb = Number(b.match(/<t:(\d+):R>/)?.[1] || 0);
+    return ta - tb;
+  });
+  proximos.splice(3);
+
+  finalizados.sort((a, b) => {
+    const ta = Number(a.match(/<t:(\d+):R>/)?.[1] || 0);
+    const tb = Number(b.match(/<t:(\d+):R>/)?.[1] || 0);
+    return tb - ta;
+  });
+  finalizados.splice(3);
+
   const seccion = (titulo, items) =>
     `**${titulo}**\n` + (items.length ? items.join("\n") : "-# Sin eventos");
 
@@ -464,7 +479,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
-  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v2";
+  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v3";
 
   let mensaje = null;
 
