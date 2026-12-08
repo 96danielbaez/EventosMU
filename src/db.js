@@ -56,15 +56,18 @@ const dbUrl =
   process.env.MONGODB_URL ||
   process.env.MONGODB_URI;
 
-if (!dbUrl) {
-  console.error(
-    "❌ ERROR: No se encontró la variable MONGO_URL. Verificá la configuración en Railway.",
-  );
-} else {
-  mongoose
-    .connect(dbUrl)
-    .then(() => console.log("✅ Conectado exitosamente a MongoDB (Railway)"))
-    .catch((err) => console.error("❌ Error conectando a MongoDB:", err));
+async function connectDB() {
+  if (!dbUrl) {
+    throw new Error(
+      "No se encontró la variable MONGO_URL, MONGO_URI, MONGODB_URL o MONGODB_URI.",
+    );
+  }
+
+  if (mongoose.connection.readyState === 1) return mongoose.connection;
+
+  await mongoose.connect(dbUrl);
+  console.log("✅ Conectado exitosamente a MongoDB");
+  return mongoose.connection;
 }
 
 async function getSettings(guildId) {
@@ -107,6 +110,7 @@ module.exports = {
   Settings,
   EventModel,
   getSettings,
+  connectDB,
   ensureDisplayModeMigration,
   getNextEventId,
 };
