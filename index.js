@@ -439,25 +439,32 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
   finalizados.splice(3);
 
   const seccion = (titulo, items) =>
-    `**${titulo}**\n` + (items.length ? items.join("\n") : "-# Sin eventos");
+    `**${titulo}**\n${items.join("\n")}`;
 
-  const seccionProximos = [
-    seccion("[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 60 MIN", proximos60),
-    seccion("[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 30 MIN", proximos30),
-    seccion("[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 15 MIN", proximos15),
-  ].join("\n\n");
+  // Mostrar únicamente las secciones que tienen eventos.
+  // Los intervalos vacíos se ocultan automáticamente.
+  const secciones = [
+    {
+      titulo: "[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 60 MIN",
+      items: proximos60,
+    },
+    {
+      titulo: "[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 30 MIN",
+      items: proximos30,
+    },
+    {
+      titulo: "[⏰](https://discord.com/assets/d9505466edba0bff.svg) PRÓXIMO EN 15 MIN",
+      items: proximos15,
+    },
+    { titulo: "🔥 EN CURSO", items: enCurso },
+    { titulo: "🏁 FINALIZADO", items: finalizados },
+  ].filter((grupo) => grupo.items.length > 0);
 
-  let descripcion = [
-    seccionProximos,
-    "━━━━━━━━━━━━━━━━━━━━",
-    "",
-    seccion("🔥 EN CURSO", enCurso),
-    "━━━━━━━━━━━━━━━━━━━━",
-    "",
-    seccion("🏁 FINALIZADO", finalizados),
-    "",
-    "-# Este panel se actualiza automáticamente.",
-  ].join("\n");
+  let descripcion = secciones.length
+    ? secciones.map((grupo) => seccion(grupo.titulo, grupo.items)).join("\n\n━━━━━━━━━━━━━━━━━━━━\n\n")
+    : "😴 **No hay eventos para mostrar.**";
+
+  descripcion += "\n\n-# Este panel se actualiza automáticamente.";
 
   if (descripcion.length > 3900) {
     descripcion =
