@@ -389,11 +389,6 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
 
   for (const evento of ocurrencias) {
     const inicio = evento.timestamp;
-    const hora = formatTimeWithFlag(
-      inicio,
-      settings.ianaZone,
-      settings.timezone,
-    );
     const linea = `• **${evento.nombre}**`;
     const horaTimestamp = `　<t:${inicio}:t>`;
 
@@ -425,15 +420,15 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
 
   // Mostrar solo los 3 próximos y los 3 finalizados más recientes.
   proximos.sort((a, b) => {
-    const ta = Number(a.match(/<t:(\d+):R>/)?.[1] || 0);
-    const tb = Number(b.match(/<t:(\d+):R>/)?.[1] || 0);
+    const ta = Number(a.match(/<t:(\d+):t>/)?.[1] || 0);
+    const tb = Number(b.match(/<t:(\d+):t>/)?.[1] || 0);
     return ta - tb;
   });
   proximos.splice(3);
 
   finalizados.sort((a, b) => {
-    const ta = Number(a.match(/<t:(\d+):R>/)?.[1] || 0);
-    const tb = Number(b.match(/<t:(\d+):R>/)?.[1] || 0);
+    const ta = Number(a.match(/<t:(\d+):t>/)?.[1] || 0);
+    const tb = Number(b.match(/<t:(\d+):t>/)?.[1] || 0);
     return tb - ta;
   });
   finalizados.splice(3);
