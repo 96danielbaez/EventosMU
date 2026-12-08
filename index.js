@@ -401,11 +401,11 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
         let aviso = "";
 
         if (restante <= 3600 && restante > 1800) {
-          aviso = " — COMIENZA EN 60 MIN";
+          aviso = " — 60 MIN";
         } else if (restante <= 1800 && restante > 900) {
-          aviso = " — COMIENZA EN 30 MIN";
+          aviso = " — 30 MIN";
         } else if (restante <= 900) {
-          aviso = " — COMIENZA EN 15 MIN";
+          aviso = " — 15 MIN";
         }
 
         proximos.push(`${linea}${aviso}\n${horaTimestamp}`);
