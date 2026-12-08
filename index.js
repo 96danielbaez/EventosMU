@@ -389,13 +389,8 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
 
   for (const evento of ocurrencias) {
     const inicio = evento.timestamp;
-    const hora = formatTimeWithFlag(
-      inicio,
-      settings.ianaZone,
-      settings.timezone,
-    );
-    const linea =
-      `• **[#${evento.id}] ${evento.nombre}** — ${hora} (<t:${inicio}:R>)`;
+    const linea = `• **${evento.nombre}**`;
+    const horaTimestamp = `　<t:${inicio}:t>`;
 
     if (inicio > ahora) {
       // Hitos visuales dentro del mismo panel: el hash cambia al cruzar cada umbral.
@@ -404,36 +399,36 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
         let aviso = "";
 
         if (restante <= 3600 && restante > 1800) {
-          aviso = " — 🟡 COMIENZA EN 60 MIN";
+          aviso = " — COMIENZA EN 60 MIN";
         } else if (restante <= 1800 && restante > 900) {
-          aviso = " — 🟠 COMIENZA EN 30 MIN";
+          aviso = " — COMIENZA EN 30 MIN";
         } else if (restante <= 900) {
-          aviso = " — 🔴 COMIENZA EN 15 MIN";
+          aviso = " — COMIENZA EN 15 MIN";
         }
 
-        proximos.push(linea + aviso);
+        proximos.push(`${linea}${aviso}\n${horaTimestamp}`);
       }
       continue;
     }
 
     if (ahora < inicio + 1800) {
-      enCurso.push(linea);
+      enCurso.push(`${linea}\n${horaTimestamp}`);
     } else if (ahora < inicio + 12600) {
-      finalizados.push(`~~${linea}~~`);
+      finalizados.push(`~~${linea}\n${horaTimestamp}~~`);
     }
   }
 
   // Mostrar solo los 3 próximos y los 3 finalizados más recientes.
   proximos.sort((a, b) => {
-    const ta = Number(a.match(/<t:(\d+):R>/)?.[1] || 0);
-    const tb = Number(b.match(/<t:(\d+):R>/)?.[1] || 0);
+    const ta = Number(a.match(/<t:(\d+):t>/)?.[1] || 0);
+    const tb = Number(b.match(/<t:(\d+):t>/)?.[1] || 0);
     return ta - tb;
   });
   proximos.splice(3);
 
   finalizados.sort((a, b) => {
-    const ta = Number(a.match(/<t:(\d+):R>/)?.[1] || 0);
-    const tb = Number(b.match(/<t:(\d+):R>/)?.[1] || 0);
+    const ta = Number(a.match(/<t:(\d+):t>/)?.[1] || 0);
+    const tb = Number(b.match(/<t:(\d+):t>/)?.[1] || 0);
     return tb - ta;
   });
   finalizados.splice(3);
@@ -479,7 +474,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
-  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v3";
+  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v4";
 
   let mensaje = null;
 
