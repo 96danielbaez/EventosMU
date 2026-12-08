@@ -452,19 +452,19 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
   // Mostrar únicamente las secciones que tienen eventos.
   // Los intervalos vacíos se ocultan automáticamente.
   const secciones = [
+    { titulo: "[🔥]  EN CURSO", items: enCurso },
     {
-      titulo: "[⏰]  PRÓXIMO EN 60 MIN",
-      items: proximos60,
+      titulo: "[⏰]  PRÓXIMO EN 15 MIN",
+      items: proximos15,
     },
     {
       titulo: "[⏰]  PRÓXIMO EN 30 MIN",
       items: proximos30,
     },
     {
-      titulo: "[⏰]  PRÓXIMO EN 15 MIN",
-      items: proximos15,
+      titulo: "[⏰]  PRÓXIMO EN 60 MIN",
+      items: proximos60,
     },
-    { titulo: "[🔥]  EN CURSO", items: enCurso },
     ...(mostrarFinalizados
       ? [{ titulo: "[🏁]  FINALIZADO", items: finalizados }]
       : []),
