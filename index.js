@@ -401,11 +401,11 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
         let aviso = "";
 
         if (restante <= 3600 && restante > 1800) {
-          aviso = " — 60 MIN";
+          aviso = " — PRÓXIMO EN 60 MIN";
         } else if (restante <= 1800 && restante > 900) {
-          aviso = " — 30 MIN";
+          aviso = " — PRÓXIMO EN 30 MIN";
         } else if (restante <= 900) {
-          aviso = " — 15 MIN";
+          aviso = " — PRÓXIMO EN 15 MIN";
         }
 
         proximos.push(`${linea}${aviso}\n${horaTimestamp}`);
@@ -476,7 +476,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
-  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v5";
+  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v6";
 
   let mensaje = null;
 
