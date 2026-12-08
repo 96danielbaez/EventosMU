@@ -548,6 +548,8 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
+  // Cuando solo quedan eventos finalizados, nunca mover el panel por actividad del chat.
+  const soloFinalizados = embed.data.description?.includes("**[🏁]  FINALIZADO**") ?? false;
   // El hash no incluye el pie dinámico: así no se edita el panel cada minuto.
   const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v17";
   const horaActualizacion = tzComponentsFromTimestamp(ahora, settings.timezone);
@@ -599,7 +601,7 @@ async function actualizarPanelChat(client, settings, ahora) {
       ultimoMensajeHumano !==
         (actividadActual?.chatPanelLastPublishedActivityId || null);
 
-    if (huboActividad) {
+    if (huboActividad && !soloFinalizados) {
       // Solo se mueve al final cuando hubo mensajes humanos desde la publicación.
       try {
         await mensaje.delete();
