@@ -570,22 +570,30 @@ async function actualizarPanelChat(client, settings, ahora) {
   }
 
   if (!mensaje) {
+    const actividadActual = await Settings.findOne({ guildId: settings.guildId })
+      .select("chatPanelLastHumanMessageId")
+      .lean();
     const nuevo = await canal.send({ embeds: [embed] });
     settings.chatPanelMessageId = nuevo.id;
     settings.chatPanelHash = contenido;
     // La actividad previa a esta publicación no debe provocar una republicación.
     settings.chatPanelLastPublishedActivityId =
-      settings.chatPanelLastHumanMessageId || null;
+      actividadActual?.chatPanelLastHumanMessageId || null;
     await settings.save();
     console.log("Panel único de eventos creado para " + settings.guildId);
     return;
   }
 
   if (settings.chatPanelHash !== contenido) {
+    const actividadActual = await Settings.findOne({ guildId: settings.guildId })
+      .select("chatPanelLastHumanMessageId chatPanelLastPublishedActivityId")
+      .lean();
+    const ultimoMensajeHumano =
+      actividadActual?.chatPanelLastHumanMessageId || null;
     const huboActividad =
-      settings.chatPanelLastHumanMessageId &&
-      settings.chatPanelLastHumanMessageId !==
-        settings.chatPanelLastPublishedActivityId;
+      ultimoMensajeHumano &&
+      ultimoMensajeHumano !==
+        (actividadActual?.chatPanelLastPublishedActivityId || null);
 
     if (huboActividad) {
       // Solo se mueve al final cuando hubo mensajes humanos desde la publicación.
@@ -602,11 +610,16 @@ async function actualizarPanelChat(client, settings, ahora) {
       settings.chatPanelHash = null;
       await settings.save();
 
+      const actividadAlPublicar = await Settings.findOne({
+        guildId: settings.guildId,
+      })
+        .select("chatPanelLastHumanMessageId")
+        .lean();
       const nuevo = await canal.send({ embeds: [embed] });
       settings.chatPanelMessageId = nuevo.id;
       settings.chatPanelHash = contenido;
       settings.chatPanelLastPublishedActivityId =
-        settings.chatPanelLastHumanMessageId || null;
+        actividadAlPublicar?.chatPanelLastHumanMessageId || null;
       await settings.save();
 
       console.log(
