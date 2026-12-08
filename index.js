@@ -494,7 +494,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
-  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v12";
+  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v13";
 
   let mensaje = null;
 
