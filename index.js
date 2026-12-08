@@ -389,10 +389,9 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
 
   for (const evento of ocurrencias) {
     const inicio = evento.timestamp;
-    const linea = `• **${evento.nombre}**`;
     const horaBot = tzComponentsFromTimestamp(inicio, settings.timezone);
     const horaCargada = `${String(horaBot.hour).padStart(2, "0")}:${String(horaBot.minute).padStart(2, "0")}`;
-    const horaTimestamp = `　${horaCargada} (<t:${inicio}:t>)`;
+    const linea = `• **${evento.nombre}** -- ${horaCargada} (<t:${inicio}:R>)`;
 
     if (inicio > ahora) {
       if (inicio < limiteProximos) {
@@ -411,7 +410,7 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
           proximos.push({
             timestamp: inicio,
             grupo,
-            texto: `${linea}\n${horaTimestamp}`,
+            texto: `${linea}`,
           });
         }
       }
@@ -419,9 +418,9 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     }
 
     if (ahora < inicio + 1800) {
-      enCurso.push(`${linea}\n${horaTimestamp}`);
+      enCurso.push(`${linea}`);
     } else if (ahora < inicio + 12600) {
-      finalizados.push(`~~${linea}\n${horaTimestamp}~~`);
+      finalizados.push(`~~${linea}~~`);
     }
   }
 
@@ -486,7 +485,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
-  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v10";
+  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v11";
 
   let mensaje = null;
 
