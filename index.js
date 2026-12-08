@@ -416,6 +416,7 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
   const proximos = [];
   const enCurso = [];
   const finalizados = [];
+  const estadosPanel = [];
 
   for (const evento of ocurrencias) {
     const inicio = evento.timestamp;
@@ -437,6 +438,11 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
             grupo = "30";
           }
 
+          estadosPanel.push({
+            id: evento.id,
+            timestamp: inicio,
+            estado: grupo,
+          });
           proximos.push({
             timestamp: inicio,
             grupo,
@@ -448,6 +454,11 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     }
 
     if (ahora < inicio + 1800) {
+      estadosPanel.push({
+        id: evento.id,
+        timestamp: inicio,
+        estado: "en_curso",
+      });
       enCurso.push(`${linea}`);
     } else if (ahora < inicio + 12600) {
       finalizados.push(`~~${linea}~~`);
@@ -526,10 +537,21 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     colorPanel = "#808080"; // Gris: solo finalizados
   }
 
-  return new EmbedBuilder()
+  estadosPanel.sort(
+    (a, b) =>
+      a.timestamp - b.timestamp ||
+      String(a.id).localeCompare(String(b.id)),
+  );
+
+  const embed = new EmbedBuilder()
     .setColor(colorPanel)
     .setTitle("⚔️ EVENTOS/BOSSES ⚔️")
     .setDescription(descripcion);
+
+  return {
+    embed,
+    estadoHash: JSON.stringify(estadosPanel),
+  };
 }
 
 // Mantener un único panel activo. Si cambia su contenido, borrar el anterior
@@ -547,7 +569,11 @@ async function actualizarPanelChat(client, settings, ahora) {
     .sort({ timestamp: 1 })
     .lean();
 
-  const embed = crearEmbedPanelChat(eventos, settings, ahora);
+  const { embed, estadoHash } = crearEmbedPanelChat(
+    eventos,
+    settings,
+    ahora,
+  );
   // Cuando solo quedan eventos finalizados, nunca mover el panel por actividad del chat.
   const soloFinalizados = embed.data.description?.includes("**[🏁]  FINALIZADO**") ?? false;
   // El hash no incluye el pie dinámico: así no se edita el panel cada minuto.
@@ -581,6 +607,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     const nuevo = await canal.send({ embeds: [embed] });
     settings.chatPanelMessageId = nuevo.id;
     settings.chatPanelHash = contenido;
+    settings.chatPanelStateHash = estadoHash;
     // La actividad previa a esta publicación no debe provocar una republicación.
     settings.chatPanelLastPublishedActivityId =
       actividadActual?.chatPanelLastHumanMessageId || null;
@@ -589,43 +616,50 @@ async function actualizarPanelChat(client, settings, ahora) {
     return;
   }
 
-  const actividadActual = await Settings.findOne({ guildId: settings.guildId })
-    .select("chatPanelLastHumanMessageId chatPanelLastPublishedActivityId")
-    .lean();
-  const ultimoMensajeHumano =
-    actividadActual?.chatPanelLastHumanMessageId || null;
-  let huboActividad =
-    Boolean(ultimoMensajeHumano) &&
-    ultimoMensajeHumano !==
-      (actividadActual?.chatPanelLastPublishedActivityId || null);
+  // La actividad del chat solo importa cuando cambia el estado de algún evento.
+  // Los estados se comparan sin incluir el contador de tiempo ni el pie dinámico.
+  const huboCambioEstado =
+    settings.chatPanelStateHash !== estadoHash;
+  let huboActividad = false;
 
-  // Recuperar actividad ocurrida mientras el bot estuvo desconectado.
-  // También cubre el caso en que el registro de MessageCreate llegue tarde.
-  if (!huboActividad && !soloFinalizados) {
-    try {
-      const mensajesPosteriores = await canal.messages.fetch({
-        after: mensaje.id,
-        limit: 100,
-      });
-      huboActividad = mensajesPosteriores.some(
-        (msg) =>
-          msg.guild &&
-          msg.author &&
-          !msg.author.bot &&
-          !msg.webhookId &&
-          !msg.system,
-      );
-    } catch (error) {
-      console.error(
-        "No se pudo comprobar la actividad posterior al panel:",
-        error,
-      );
+  if (huboCambioEstado && !soloFinalizados) {
+    const actividadActual = await Settings.findOne({ guildId: settings.guildId })
+      .select("chatPanelLastHumanMessageId chatPanelLastPublishedActivityId")
+      .lean();
+    const ultimoMensajeHumano =
+      actividadActual?.chatPanelLastHumanMessageId || null;
+
+    huboActividad =
+      Boolean(ultimoMensajeHumano) &&
+      ultimoMensajeHumano !==
+        (actividadActual?.chatPanelLastPublishedActivityId || null);
+
+    // Recuperar actividad ocurrida mientras el bot estuvo desconectado.
+    if (!huboActividad) {
+      try {
+        const mensajesPosteriores = await canal.messages.fetch({
+          after: mensaje.id,
+          limit: 100,
+        });
+        huboActividad = mensajesPosteriores.some(
+          (msg) =>
+            msg.guild &&
+            msg.author &&
+            !msg.author.bot &&
+            !msg.webhookId &&
+            !msg.system,
+        );
+      } catch (error) {
+        console.error(
+          "No se pudo comprobar la actividad posterior al panel:",
+          error,
+        );
+      }
     }
   }
 
-  // La actividad se comprueba aunque el contenido no haya cambiado.
-  // Así el panel también vuelve al final si quedó tapado por mensajes del chat.
-  if (huboActividad && !soloFinalizados) {
+  if (huboCambioEstado && huboActividad && !soloFinalizados) {
+    // Solo se mueve el panel al final cuando cambia el estado y hubo charla.
     try {
       await mensaje.delete();
     } catch (error) {
@@ -648,20 +682,28 @@ async function actualizarPanelChat(client, settings, ahora) {
     settings.chatPanelMessageId = nuevo.id;
     settings.chatPanelHash = contenido;
     settings.chatPanelLastPublishedActivityId =
-      actividadAlPublicar?.chatPanelLastHumanMessageId || ultimoMensajeHumano;
+      actividadAlPublicar?.chatPanelLastHumanMessageId || null;
+    settings.chatPanelStateHash = estadoHash;
     await settings.save();
 
     console.log(
-      "Panel de eventos republicado por actividad para " + settings.guildId,
+      "Panel republicado por cambio de estado y actividad para " +
+        settings.guildId,
     );
-  } else if (settings.chatPanelHash !== contenido) {
-    // Sin actividad humana, editar el mismo mensaje evita generar notificaciones.
-    await mensaje.edit({ embeds: [embed] });
-    settings.chatPanelHash = contenido;
+  } else {
+    // Si cambia el estado sin charla, o cambia el contenido por otra razón,
+    // actualizar el mismo mensaje sin moverlo al final del canal.
+    if (settings.chatPanelHash !== contenido) {
+      await mensaje.edit({ embeds: [embed] });
+      settings.chatPanelHash = contenido;
+      console.log("Panel de eventos editado para " + settings.guildId);
+    }
+
+    if (huboCambioEstado) {
+      settings.chatPanelStateHash = estadoHash;
+    }
     await settings.save();
-    console.log("Panel de eventos editado para " + settings.guildId);
   }
-}
 
 // Actualizar los paneles configurados; no envía avisos ni mensajes auxiliares.
 async function actualizarPanelesChat(client) {
