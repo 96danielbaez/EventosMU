@@ -503,7 +503,7 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     ? secciones.map((grupo) => seccion(grupo.titulo, grupo.items)).join("\n\n✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦\n\n")
     : "😴 **No hay eventos para mostrar.**";
 
-  descripcion += "\n\n-# Este panel se actualiza automáticamente.";
+  descripcion += "\n\n-# Este panel se actualiza automáticamente\n-# con los próximos eventos y los que están en curso.";
 
   if (descripcion.length > 3900) {
     descripcion =
