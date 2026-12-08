@@ -38,8 +38,7 @@ function buildEventText(evento, ahora, ianaZone, offset, displayMode = "all") {
     ? `**${idPart}${evento.nombre}**`
     : `**${idPart}Evento**`;
 
-  const horarioTexto = `🔥 ${horaDisplay} - **<t:${evento.timestamp}:t>**\n(<t:${evento.timestamp}:R>)`;
-  const text = `${titulo}\n${horarioTexto}`;
+  const text = `${titulo} -- ${horaDisplay} (<t:${evento.timestamp}:R>)`;
 
   return ahora > evento.timestamp ? `~~${text}~~` : text;
 }
