@@ -19,39 +19,14 @@ const commands = [
     // COMANDO PARA CONFIGURAR NOTIFICACIONES
 new SlashCommandBuilder()
   .setName("chat")
-  .setDescription("Configura las notificaciones automáticas.")
+  .setDescription("Configura el panel único de eventos.")
   .setDMPermission(false)
   .addChannelOption((option) =>
     option
       .setName("canal")
-      .setDescription("Canal de notificaciones. Vacío para desactivar.")
-      .setRequired(false),
-  )
-  .addIntegerOption((option) =>
-    option
-      .setName("aviso1")
-      .setDescription("Primer aviso en minutos.")
-      .setMinValue(1)
-      .setMaxValue(10080)
-      .setRequired(false),
-  )
-  .addIntegerOption((option) =>
-    option
-      .setName("aviso2")
-      .setDescription("Segundo aviso en minutos.")
-      .setMinValue(1)
-      .setMaxValue(10080)
-      .setRequired(false),
-  )
-  .addIntegerOption((option) =>
-    option
-      .setName("aviso3")
-      .setDescription("Tercer aviso en minutos.")
-      .setMinValue(1)
-      .setMaxValue(10080)
+      .setDescription("Canal donde se mostrará el panel. Vacío para desactivar.")
       .setRequired(false),
   ),
-  
   // COMANDO PARA RESETEAR TODOS LOS EVENTOS
   new SlashCommandBuilder()
     .setName("resetear")
