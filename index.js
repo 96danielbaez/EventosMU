@@ -390,7 +390,9 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
   for (const evento of ocurrencias) {
     const inicio = evento.timestamp;
     const linea = `• **${evento.nombre}**`;
-    const horaTimestamp = `　<t:${inicio}:t>`;
+    const horaBot = tzComponentsFromTimestamp(inicio, settings.timezone);
+    const horaCargada = `${String(horaBot.hour).padStart(2, "0")}:${String(horaBot.minute).padStart(2, "0")}`;
+    const horaTimestamp = `　${horaCargada} (<t:${inicio}:t>)`;
 
     if (inicio > ahora) {
       // Hitos visuales dentro del mismo panel: el hash cambia al cruzar cada umbral.
@@ -474,7 +476,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     .lean();
 
   const embed = crearEmbedPanelChat(eventos, settings, ahora);
-  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v4";
+  const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v5";
 
   let mensaje = null;
 
