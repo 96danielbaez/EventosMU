@@ -506,7 +506,7 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
       items: proximos60,
     },
     ...(mostrarFinalizados
-      ? [{ titulo: "[🏁]  FINALIZADO", items: finalizados }]
+      ? [{ titulo: "[🏁]  RECIENTES", items: finalizados }]
       : []),
   ].filter((grupo) => grupo.items.length > 0);
 
@@ -575,7 +575,7 @@ async function actualizarPanelChat(client, settings, ahora) {
     ahora,
   );
   // Cuando solo quedan eventos finalizados, nunca mover el panel por actividad del chat.
-  const soloFinalizados = embed.data.description?.includes("**[🏁]  FINALIZADO**") ?? false;
+  const soloFinalizados = embed.data.description?.includes("**[🏁]  RECIENTES**") ?? false;
   // El hash no incluye el pie dinámico: así no se edita el panel cada minuto.
   const contenido = JSON.stringify(embed.toJSON()) + "|panel-republicado-v17";
   embed.setFooter({ text: "EventosMU" });
