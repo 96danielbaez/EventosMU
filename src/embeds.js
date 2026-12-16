@@ -35,10 +35,10 @@ function buildEventText(evento, ahora, ianaZone, offset, displayMode = "all") {
       : "";
 
   const titulo = evento.nombre
-    ? `**${idPart}${evento.nombre}**`
+    ? `**${evento.nombre} ${idPart}**`
     : `**${idPart}Evento**`;
 
-  const text = `${titulo}\n${horaDisplay} - <t:${evento.timestamp}:t> (<t:${evento.timestamp}:R>)`;
+  const text = `▪︎ ${titulo}\n${horaDisplay} - **<t:${evento.timestamp}:t>** \n (<t:${evento.timestamp}:R>)`;
 
   return ahora > evento.timestamp ? `~~${text}~~` : text;
 }
@@ -225,9 +225,9 @@ function generarContenidoHorarios(
       );
       const idPart = `[#${evento.id}] `;
       const titulo = evento.nombre
-        ? `${idPart}${evento.nombre}`
+        ? `${evento.nombre} ${idPart}`
         : `${idPart}Evento`;
-      out += `${titulo}\n${horaDisplay} - <t:${evento.timestamp}:t> (<t:${evento.timestamp}:R>)\n\n`;
+      out += `▪︎ ${titulo}\n${horaDisplay} - **<t:${evento.timestamp}:t>** \n (<t:${evento.timestamp}:R>)\n\n`;
     }
 
     if (i < groups.length - 1) out += "\n";
