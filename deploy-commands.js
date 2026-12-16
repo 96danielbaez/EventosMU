@@ -66,6 +66,12 @@ new SlashCommandBuilder()
         .setName("repetir")
         .setDescription("Repetir automáticamente (si no indica día → diario; si indica día → semanal)")
         .setRequired(false),
+    )
+    .addStringOption((option) =>
+      option
+        .setName("respawn")
+        .setDescription("Tiempo adicional: 12h, 1h, 30m o 1h30m.")
+        .setRequired(false),
     ),
   // COMANDO PARA ELIMINAR EVENTOS INDIVIDUALES
   new SlashCommandBuilder()
