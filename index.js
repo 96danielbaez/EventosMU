@@ -53,7 +53,7 @@ function parseRespawnSeconds(value) {
 
   const match = String(value)
     .trim()
-    .match(/^(?:(\\d+)h)?(?:(\\d{1,2})m)?$/i);
+    .match(/^(?:(\d+)h)?(?:(\d{1,2})m)?$/i);
 
   if (!match || (!match[1] && !match[2])) return null;
 
