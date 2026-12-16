@@ -48,6 +48,30 @@ function normalizeText(value) {
     .toLowerCase();
 }
 
+function parseRespawnSeconds(value) {
+  if (value == null) return 0;
+
+  const match = String(value)
+    .trim()
+    .match(/^(?:(\\d+)h)?(?:(\\d{1,2})m)?$/i);
+
+  if (!match || (!match[1] && !match[2])) return null;
+
+  const hours = Number(match[1] || 0);
+  const minutes = Number(match[2] || 0);
+
+  if (
+    !Number.isSafeInteger(hours) ||
+    minutes > 59 ||
+    (hours === 0 && minutes === 0)
+  ) {
+    return null;
+  }
+
+  const seconds = (hours * 60 + minutes) * 60;
+  return Number.isSafeInteger(seconds) ? seconds : null;
+}
+
 function parseCsvLine(line) {
   const values = [];
   let current = "";
@@ -1133,6 +1157,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const fechaTexto = interaction.options.getString("fecha");
       const diaInput = interaction.options.getString("dia");
       const repetir = interaction.options.getBoolean("repetir");
+      const respawnTexto = interaction.options.getString("respawn");
+      const respawnSeconds = parseRespawnSeconds(respawnTexto);
+
+      if (respawnSeconds === null) {
+        return await replyAndDelete(
+          interaction,
+          "❌ Formato de respawn inválido. Usa, por ejemplo: 12h, 1h, 30m o 1h30m.",
+        );
+      }
 
       if (!TIME_RE.test(horario)) {
         return await replyAndDelete(
@@ -1185,12 +1218,42 @@ client.on(Events.InteractionCreate, async (interaction) => {
           );
         }
 
-        timestamp = getNextWeeklyTimestamp(targetWeekday, h, m, nowSec, offset);
+        // Si el horario base ya pasó hoy pero el respawn todavía queda por
+        // delante, conservar la ocurrencia de hoy en lugar de saltar una semana.
+        const todayWeekday = new Date(
+          Date.UTC(nowTz.year, nowTz.month, nowTz.day),
+        ).getUTCDay();
+        const todayBaseTimestamp = tzTimestampFromComponents(
+          year,
+          month,
+          day,
+          h,
+          m,
+          offset,
+        );
+
+        timestamp =
+          targetWeekday === todayWeekday &&
+          todayBaseTimestamp + respawnSeconds > nowSec
+            ? todayBaseTimestamp
+            : getNextWeeklyTimestamp(
+                targetWeekday,
+                h,
+                m,
+                nowSec,
+                offset,
+              );
       } else {
         timestamp = tzTimestampFromComponents(year, month, day, h, m, offset);
-        // Without an explicit date or weekday, /agregar means the next
-        // occurrence of this time. If today's time has passed, use tomorrow.
-        if (timestamp <= nowSec) timestamp += 24 * 60 * 60;
+      }
+
+      // El respawn desplaza el horario que se guarda y se muestra.
+      timestamp += respawnSeconds;
+
+      // Sin fecha ni día explícitos, elegir la próxima ocurrencia del horario
+      // final (incluyendo respawn), no del horario base.
+      if (!fechaTexto && !diaInput && timestamp <= nowSec) {
+        timestamp += 24 * 60 * 60;
       }
 
       let repeatType = null;
@@ -1216,9 +1279,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
         interaction.user.id,
       );
 
+      const horaFinal = tzComponentsFromTimestamp(timestamp, offset);
+      const horaFinalTexto = `${String(horaFinal.hour).padStart(2, "0")}:${String(horaFinal.minute).padStart(2, "0")}`;
+
       return await replyAndDelete(
         interaction,
-        `✅ Evento #${id} **AGREGADO**: **${nombre.toUpperCase()}**`,
+        `✅ Evento #${id} **AGREGADO**: **${nombre.toUpperCase()}** • Horario: **${horaFinalTexto}**${respawnTexto ? ` (respawn +${respawnTexto})` : ""}`,
       );
     }
 
