@@ -1284,7 +1284,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       return await replyAndDelete(
         interaction,
-        `✅ Evento #${id} **AGREGADO**: **${nombre.toUpperCase()}** • Horario: **${horaFinalTexto}**${respawnTexto ? ` (respawn +${respawnTexto})` : ""}`,
+        `✅ Evento #${id} **AGREGADO**: **${nombre.toUpperCase()}** • Horario: **${horaFinalTexto}**${respawnTexto ? ` (Añadido respawn de +${respawnTexto})` : ""}`,
       );
     }
 
