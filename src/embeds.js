@@ -29,16 +29,10 @@ function getDayNameFromKey(key) {
 function buildEventText(evento, ahora, ianaZone, offset, displayMode = "all") {
   const horaDisplay = formatTimeWithFlag(evento.timestamp, ianaZone, offset);
 
-  const idPart =
-    displayMode === "all" || displayMode === "today_tomorrow"
-      ? `[#${evento.id}] `
-      : "";
+  const titulo = evento.nombre ? `**${evento.nombre}**` : "**Evento**";
+  const idPart = `**[#${evento.id}]**`;
 
-  const titulo = evento.nombre
-    ? `**${evento.nombre} ${idPart}**`
-    : `**${idPart}Evento**`;
-
-  const text = `▪︎ ${titulo}\n${horaDisplay} - **<t:${evento.timestamp}:t>** \n (<t:${evento.timestamp}:R>)`;
+  const text = `▪︎ ${titulo}\\n${horaDisplay} - **<t:${evento.timestamp}:t>** · ${idPart} \\n (<t:${evento.timestamp}:R>)`;
 
   return ahora > evento.timestamp ? `~~${text}~~` : text;
 }
@@ -57,11 +51,11 @@ function buildDayBlock(
 
   const value = eventLines
     .map(
-      (line, index) => `${line}${index < eventLines.length - 1 ? "\n\n" : ""}`,
+      (line, index) => `${line}${index < eventLines.length - 1 ? "\\n\\n" : ""}`,
     )
     .join("");
 
-  return `**${dayName}**\n■■■■■■■■■■■■■■■■■■■${value ? `\n${value}` : ""}`;
+  return `**${dayName}**\\n■■■■■■■■■■■■■■■■■■■${value ? `\\n${value}` : ""}`;
 }
 
 function getLocalDateKey(timestamp, offset) {
@@ -145,22 +139,22 @@ function generarEmbedHorarios(
     .setColor(embedColor)
     .setTitle("BOSSES DE VICTUS");
 
-  let description = "\n";
-  if (additionalText) description += `${additionalText}\n\n`;
-  description += `-# **Modo: ${displayMode === "all" ? "edición" : "próximo"}**\n`;
+  let description = "\\n";
+  if (additionalText) description += `${additionalText}\\n\\n`;
+  description += `-# **Modo: ${displayMode === "all" ? "edición" : "próximo"}**\\n`;
   const serverOffset = Number(offset) || 0;
   const serverOffsetLabel = `UTC${serverOffset >= 0 ? "+" : ""}${serverOffset}`;
-  description += `-# MU y BOT en: **${serverOffsetLabel}**\n`;
+  description += `-# MU y BOT en: **${serverOffsetLabel}**\\n`;
   if (groups.length === 0) {
     embed.setDescription(
-      `${description}\n-# 😴 **No hay horarios cargados**\n-# ✅ **Última actualización:** <t:${ahora}:t>`,
+      `${description}\\n-# 😴 **No hay horarios cargados**\\n-# ✅ **Última actualización:** <t:${ahora}:t>`,
     );
     return embed;
   }
 
   const fields = [];
   if (additionalText) {
-    fields.push({ name: "\u200A", value: "\n", inline: false });
+    fields.push({ name: "\\u200A", value: "\\n", inline: false });
   }
 
   for (const group of groups) {
@@ -170,7 +164,7 @@ function generarEmbedHorarios(
             .map((evento) =>
               buildEventText(evento, ahora, ianaZone, offset, displayMode),
             )
-            .join("\n\n")
+            .join("\\n\\n")
         : buildDayBlock(
             group.dayName,
             group.items,
@@ -179,12 +173,12 @@ function generarEmbedHorarios(
             offset,
             displayMode,
           );
-    fields.push({ name: "\u200B", value, inline: false });
+    fields.push({ name: "\\u200B", value, inline: false });
   }
 
   fields.push({
-    name: "\u200A",
-    value: `-# **Última actualización:**\n <t:${ahora}:t>`,
+    name: "\\u200A",
+    value: `-# **Última actualización:**\\n <t:${ahora}:t>`,
   });
 
   embed.addFields(fields);
@@ -200,22 +194,22 @@ function generarContenidoHorarios(
   displayMode = "all",
 ) {
   const ahora = Math.floor(Date.now() / 1000);
-  let out = additionalText ? `${additionalText}\n\n` : "";
+  let out = additionalText ? `${additionalText}\\n\\n` : "";
 
   if (!eventos || eventos.length === 0) {
-    return `${out}No hay eventos cargados\nÚltima actualización: <t:${ahora}:t>`;
+    return `${out}No hay eventos cargados\\nÚltima actualización: <t:${ahora}:t>`;
   }
 
   const groups = agruparEventosPorDia(eventos, offset, ahora, displayMode);
 
   if (!groups.length) {
-    return `${out}No hay eventos para hoy ni mañana\nÚltima actualización: <t:${ahora}:t>`;
+    return `${out}No hay eventos para hoy ni mañana\\nÚltima actualización: <t:${ahora}:t>`;
   }
 
   for (let i = 0; i < groups.length; i++) {
     const group = groups[i];
-    if (i > 0) out += "\n";
-    out += `**${group.dayName}**\n`;
+    if (i > 0) out += "\\n";
+    out += `**${group.dayName}**\\n`;
 
     for (const evento of group.items) {
       const horaDisplay = formatTimeWithFlag(
@@ -223,17 +217,15 @@ function generarContenidoHorarios(
         ianaZone,
         offset,
       );
-      const idPart = `[#${evento.id}] `;
-      const titulo = evento.nombre
-        ? `${evento.nombre} ${idPart}`
-        : `${idPart}Evento`;
-      out += `▪︎ ${titulo}\n${horaDisplay} - **<t:${evento.timestamp}:t>** \n (<t:${evento.timestamp}:R>)\n\n`;
+      const idPart = `**[#${evento.id}]**`;
+      const titulo = evento.nombre ? `${evento.nombre}` : "Evento";
+      out += `▪︎ **${titulo}**\\n${horaDisplay} - **<t:${evento.timestamp}:t>** · ${idPart} \\n (<t:${evento.timestamp}:R>)\\n\\n`;
     }
 
-    if (i < groups.length - 1) out += "\n";
+    if (i < groups.length - 1) out += "\\n";
   }
 
-  return `${out}\nÚltima actualización: <t:${ahora}:t>`;
+  return `${out}\\nÚltima actualización: <t:${ahora}:t>`;
 }
 
 function generarEmbedProximo(
@@ -288,7 +280,7 @@ function generarEmbedProximo(
         zona,
       )}`;
     })
-    .join("\n");
+    .join("\\n");
 
   embed.setDescription(
     [
@@ -299,7 +291,7 @@ function generarEmbedProximo(
       horarios,
       "",
       `⏳ Spawn en: **<t:${evento.timestamp}:R>**`,
-    ].join("\n"),
+    ].join("\\n"),
   );
 
   return embed;
