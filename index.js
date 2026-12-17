@@ -446,7 +446,7 @@ function crearEmbedPanelChat(eventos, settings, ahora) {
     const inicio = evento.timestamp;
     const horaBot = tzComponentsFromTimestamp(inicio, settings.timezone);
     const horaCargada = `${String(horaBot.hour).padStart(2, "0")}:${String(horaBot.minute).padStart(2, "0")}`;
-    const linea = `**${evento.nombre}** ➜ ${horaCargada} (<t:${inicio}:R>)`;
+    const linea = `**${evento.nombre}** ➜ ${horaCargada} - **<t:${inicio}:t>** (<t:${inicio}:R>)`;
 
     if (inicio > ahora) {
       if (inicio < limiteProximos) {
