@@ -30,9 +30,9 @@ function buildEventText(evento, ahora, ianaZone, offset, displayMode = "all") {
   const horaDisplay = formatTimeWithFlag(evento.timestamp, ianaZone, offset);
 
   const titulo = evento.nombre ? `**${evento.nombre}**` : "**Evento**";
-  const idPart = `**[#${evento.id}]**`;
+  const idPart = `**#${evento.id}**`;
 
-  const text = `▪︎ ${titulo}\n${horaDisplay} - **<t:${evento.timestamp}:t>** · ${idPart} \n (<t:${evento.timestamp}:R>)`;
+  const text = `-# Evento: ${idPart} \n 📌 ${titulo} \n ${horaDisplay} · **<t:${evento.timestamp}:t>**  (<t:${evento.timestamp}:R>)`;
 
   return ahora > evento.timestamp ? `~~${text}~~` : text;
 }
@@ -217,9 +217,9 @@ function generarContenidoHorarios(
         ianaZone,
         offset,
       );
-      const idPart = `**[#${evento.id}]**`;
-      const titulo = evento.nombre ? `${evento.nombre}` : "Evento";
-      out += `▪︎ **${titulo}**\n${horaDisplay} - **<t:${evento.timestamp}:t>** · ${idPart} \n (<t:${evento.timestamp}:R>)\n\n`;
+      const titulo = evento.nombre ? `**${evento.nombre}**` : "**Evento**";
+      const idPart = `**#${evento.id}**`;
+      out += `-# Evento: ${idPart} \n 📌 ${titulo} \n ${horaDisplay} · **<t:${evento.timestamp}:t>** (<t:${evento.timestamp}:R>)`;
     }
 
     if (i < groups.length - 1) out += "\n";
