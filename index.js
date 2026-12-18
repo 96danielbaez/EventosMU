@@ -195,6 +195,32 @@ client.once(Events.ClientReady, async () => {
   startChatPanelUpdater(client);
 });
 
+async function limpiarEventosPasados(guildId, limite) {
+  const oldEvents = await EventModel.find({
+    guildId,
+    timestamp: { $lt: limite },
+  });
+
+  let eliminados = 0;
+  let recurrentesActualizados = 0;
+
+  for (const ev of oldEvents) {
+    if (ev.repeat === "daily" || ev.repeat === "weekly") {
+      ev.lastOccurrenceTimestamp = ev.timestamp;
+      const intervalo = ev.repeat === "daily" ? 24 * 60 * 60 : 7 * 24 * 60 * 60;
+      while (ev.timestamp < limite) ev.timestamp += intervalo;
+      ev.avisosEnviados = [];
+      await ev.save();
+      recurrentesActualizados++;
+    } else {
+      await EventModel.deleteOne({ _id: ev._id });
+      eliminados++;
+    }
+  }
+
+  return { eliminados, recurrentesActualizados };
+}
+
 async function actualizarMensaje(client, guildId, updaterId = null) {
   const settings = await getSettings(guildId);
   if (!settings.channelId) return false;
@@ -231,32 +257,8 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
   );
 
   try {
-    // Retener cada ocurrencia hasta 3 horas después de sus 30 minutos de duración.
-    const limiteRetencion = ahora - (3 * 60 * 60 + 30 * 60);
-    const oldEvents = await EventModel.find({
-      guildId,
-      timestamp: { $lt: limiteRetencion },
-    });
-
-    for (const ev of oldEvents) {
-      if (ev.repeat === "daily") {
-        ev.lastOccurrenceTimestamp = ev.timestamp;
-        while (ev.timestamp < limiteRetencion) {
-          ev.timestamp += 24 * 60 * 60;
-        }
-        ev.avisosEnviados = [];
-        await ev.save();
-      } else if (ev.repeat === "weekly") {
-        ev.lastOccurrenceTimestamp = ev.timestamp;
-        while (ev.timestamp < limiteRetencion) {
-          ev.timestamp += 7 * 24 * 60 * 60;
-        }
-        ev.avisosEnviados = [];
-        await ev.save();
-      } else {
-        await EventModel.deleteOne({ _id: ev._id });
-      }
-    }
+    // Limpieza automática: conserva la retención actual de 3 h 30 min.
+    await limpiarEventosPasados(guildId, ahora - (3 * 60 * 60 + 30 * 60));
   } catch (e) {
     console.error("Error rotando eventos antiguos:", e);
   }
@@ -296,9 +298,19 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
       visualMode,
     );
 
+    const components = [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId("limpiar_eventos_pasados")
+          .setLabel("Limpiar eventos pasados")
+          .setEmoji("🧹")
+          .setStyle(ButtonStyle.Secondary),
+      ),
+    ];
+
     if (existingMessage) {
       try {
-        await existingMessage.edit({ embeds: [embed] });
+        await existingMessage.edit({ embeds: [embed], components });
       } catch (editError) {
         const isMissingMessage =
           editError?.code === 10008 ||
@@ -311,7 +323,7 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           settings.messageId = null;
           await settings.save().catch(() => {});
 
-          const m = await channel.send({ embeds: [embed] });
+          const m = await channel.send({ embeds: [embed], components });
           settings.messageId = m.id;
           await settings.save();
         } else {
@@ -790,6 +802,37 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isAutocomplete()) return;
 
     if (interaction.isButton()) {
+      if (interaction.customId === "limpiar_eventos_pasados") {
+        const isOwner = interaction.guild?.ownerId === interaction.user.id;
+        const isAdmin = interaction.memberPermissions?.has(
+          PermissionsBitField.Flags.Administrator,
+        );
+
+        if (!isOwner && !isAdmin) {
+          return await interaction.reply({
+            content: "❌ Solo el administrador o dueño del servidor puede limpiar eventos pasados.",
+            ephemeral: true,
+          });
+        }
+
+        await interaction.deferReply({ ephemeral: true });
+        const ahora = Math.floor(Date.now() / 1000);
+        // Se considera pasado cuando terminó su duración de 30 minutos.
+        const resultado = await limpiarEventosPasados(
+          interaction.guild.id,
+          ahora - 30 * 60,
+        );
+        await actualizarMensaje(
+          interaction.client,
+          interaction.guild.id,
+          interaction.user.id,
+        );
+
+        return await interaction.editReply({
+          content: `🧹 Limpieza completada. Eventos eliminados: **${resultado.eliminados}**. Recurrentes reprogramados: **${resultado.recurrentesActualizados}**.`,
+        });
+      }
+
       if (interaction.customId === "confirm_reset") {
         await interaction.deferUpdate();
 
