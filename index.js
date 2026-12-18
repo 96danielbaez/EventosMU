@@ -817,7 +817,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
         await interaction.deferReply({ ephemeral: true });
         const ahora = Math.floor(Date.now() / 1000);
-        // Se considera pasado cuando terminó su duración de 30 minutos.
+        // Se considera pasado desde que llega su horario de inicio.
         const resultado = await limpiarEventosPasados(
           interaction.guild.id,
           ahora,
