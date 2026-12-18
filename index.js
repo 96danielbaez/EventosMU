@@ -820,7 +820,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         // Se considera pasado cuando terminó su duración de 30 minutos.
         const resultado = await limpiarEventosPasados(
           interaction.guild.id,
-          ahora - 30 * 60,
+          ahora,
         );
         await actualizarMensaje(
           interaction.client,
