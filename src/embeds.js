@@ -27,12 +27,20 @@ function getDayNameFromKey(key) {
 }
 
 function buildEventText(evento, ahora, ianaZone, offset, displayMode = "all") {
-  const horaDisplay = formatTimeWithFlag(evento.timestamp, ianaZone, offset);
+  const zonas = [
+    "Europe/Madrid",
+    "America/Argentina/Buenos_Aires",
+    "America/Caracas",
+    "America/Lima",
+  ];
+  const horarios = zonas
+    .map((zona) => formatTimeWithFlag(evento.timestamp, zona, offset))
+    .join(" · ");
 
   const titulo = evento.nombre ? `**${evento.nombre}**` : "**Evento**";
   const idPart = `**#${evento.id}**`;
 
-  const text = `[📌] ${titulo} [${idPart}] \n ${horaDisplay} ➜ (<t:${evento.timestamp}:R>) \n **TU PAÍS**: <t:${evento.timestamp}:t> `;
+  const text = `[📌] ${titulo} [${idPart}] \\n ${horarios}`;
 
   return ahora > evento.timestamp ? `~~${text}~~` : text;
 }
