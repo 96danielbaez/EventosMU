@@ -1033,27 +1033,23 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
 
       if (interaction.isButton() && interaction.customId === "panel_resetear") {
-        const row = new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setCustomId("confirm_reset")
-            .setLabel("Confirmar")
-            .setStyle(ButtonStyle.Danger),
-          new ButtonBuilder()
-            .setCustomId("cancel_reset")
-            .setLabel("Cancelar")
-            .setStyle(ButtonStyle.Secondary),
+        const modal = new ModalBuilder()
+          .setCustomId("modal_resetear_password")
+          .setTitle("Verificar contraseña");
+
+        const passwordInput = new TextInputBuilder()
+          .setCustomId("password")
+          .setLabel("Contraseña de reseteo")
+          .setStyle(TextInputStyle.Short)
+          .setPlaceholder("Ingresá la contraseña")
+          .setMinLength(1)
+          .setMaxLength(32)
+          .setRequired(true);
+
+        modal.addComponents(
+          new ActionRowBuilder().addComponents(passwordInput),
         );
-
-        const embed = new EmbedBuilder()
-          .setDescription("¿ESTÁS SEGURO? •⚠️")
-          .setColor(0xffcc00);
-
-        await interaction.reply({
-          embeds: [embed],
-          components: [row],
-          ephemeral: true,
-        });
-        scheduleEphemeralReplyDeletion(interaction);
+        await interaction.showModal(modal);
         return;
       }
 
@@ -1313,6 +1309,50 @@ client.on(Events.InteractionCreate, async (interaction) => {
             field.value.trim(),
           ]),
         );
+        if (interaction.customId === "modal_resetear_password") {
+          const configuredPassword = process.env.RESET_PASSWORD;
+          if (!configuredPassword) {
+            await interaction.reply({
+              content: "❌ La contraseña de reseteo no está configurada. Agregá RESET_PASSWORD al archivo .env.",
+              ephemeral: true,
+            });
+            scheduleEphemeralReplyDeletion(interaction);
+            return;
+          }
+
+          if (values.password !== configuredPassword) {
+            await interaction.reply({
+              content: "❌ Contraseña incorrecta. No se realizó ningún cambio.",
+              ephemeral: true,
+            });
+            scheduleEphemeralReplyDeletion(interaction);
+            return;
+          }
+
+          const row = new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setCustomId("confirm_reset")
+              .setLabel("Confirmar")
+              .setStyle(ButtonStyle.Danger),
+            new ButtonBuilder()
+              .setCustomId("cancel_reset")
+              .setLabel("Cancelar")
+              .setStyle(ButtonStyle.Secondary),
+          );
+
+          const embed = new EmbedBuilder()
+            .setDescription("¿ESTÁS SEGURO? •⚠️")
+            .setColor(0xffcc00);
+
+          await interaction.reply({
+            embeds: [embed],
+            components: [row],
+            ephemeral: true,
+          });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
+        }
+
         if (interaction.customId === "modal_timezone_manual") {
           const input = (values.offset || "").trim().replace(/^UTC/i, "");
           if (!/^[+-]?(?:[0-9]{1,2}(?:\.[0-9]{1,2})?)$/.test(input)) {
@@ -1572,6 +1612,27 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
+      if (cmd === "resetear") {
+        const modal = new ModalBuilder()
+          .setCustomId("modal_resetear_password")
+          .setTitle("Verificar contraseña");
+
+        const passwordInput = new TextInputBuilder()
+          .setCustomId("password")
+          .setLabel("Contraseña de reseteo")
+          .setStyle(TextInputStyle.Short)
+          .setPlaceholder("Ingresá la contraseña")
+          .setMinLength(1)
+          .setMaxLength(32)
+          .setRequired(true);
+
+        modal.addComponents(
+          new ActionRowBuilder().addComponents(passwordInput),
+        );
+        await interaction.showModal(modal);
+        return;
+      }
+
       await interaction.deferReply({ ephemeral: !isPublic });
     }
 
@@ -1695,29 +1756,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
           "Se actualizará automáticamente con PRÓXIMO, EN CURSO y FINALIZADO.\n" +
           "No se enviarán notificaciones individuales ni menciones.",
       );
-    }
-
-    if (cmd === "resetear") {
-      const row = new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId("confirm_reset")
-          .setLabel("Confirmar")
-          .setStyle(ButtonStyle.Danger),
-        new ButtonBuilder()
-          .setCustomId("cancel_reset")
-          .setLabel("Cancelar")
-          .setStyle(ButtonStyle.Secondary),
-      );
-
-      const embed = new EmbedBuilder()
-        .setDescription("¿ESTÁS SEGURO? •⚠️")
-        .setColor(0xffcc00);
-      await interaction.editReply({
-        embeds: [embed],
-        components: [row],
-        ephemeral: true,
-      });
-      return setTimeout(() => interaction.deleteReply().catch(() => {}), 10000);
     }
 
     if (cmd === "agregar") {
