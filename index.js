@@ -181,13 +181,16 @@ client.on(Events.MessageDelete, async (message) => {
     const settings = await Settings.findOne({
       guildId,
       channelId,
-      messageId,
+      $or: [
+        { messageId },
+        { controlPanelMessageIds: messageId },
+      ],
     });
 
     if (!settings) return;
 
     console.warn(
-      `Panel principal eliminado en guild=${guildId}. Se volverá a publicar.`,
+      `Mensaje del panel de control eliminado en guild=${guildId}. Se volverá a publicar.`,
     );
     await actualizarMensaje(client, guildId);
   } catch (error) {
@@ -505,20 +508,7 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
       visualMode,
     );
 
-    // Discord muestra los botones debajo del embed y no permite títulos
-    // entre filas; este bloque identifica las tres secciones del panel.
-    embed.addFields({
-      name: "🛠️ PANEL DE CONTROL",
-      value: [
-        "**GESTIÓN DE EVENTOS** · Agregar, editar, eliminar y mostrar.",
-        "**CANALES Y DATOS** · Configurar canales e importar/exportar.",
-        "**CONFIGURACIÓN Y MANTENIMIENTO** · Zona horaria, limpieza y reseteo.",
-      ].join("\\n"),
-      inline: false,
-    });
-
-    const components = [
-      // Fila 1: gestión directa de eventos.
+    const sectionComponents = [// Fila 1: gestión directa de eventos.
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId("panel_agregar")
@@ -583,12 +573,18 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setLabel("Resetear")
           .setEmoji("⚠️")
           .setStyle(ButtonStyle.Danger),
-      ),
+      ),];
+    const sectionTitles = [
+      "📅 **GESTIÓN DE EVENTOS**",
+      "📂 **CANALES Y DATOS**",
+      "⚙️ **CONFIGURACIÓN Y MANTENIMIENTO**",
     ];
+
+
 
     if (existingMessage) {
       try {
-        await existingMessage.edit({ embeds: [embed], components });
+        await existingMessage.edit({ embeds: [embed], components: [] });
       } catch (editError) {
         const isMissingMessage =
           editError?.code === 10008 ||
@@ -601,7 +597,7 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           settings.messageId = null;
           await settings.save().catch(() => {});
 
-          const m = await channel.send({ embeds: [embed], components });
+          const m = await channel.send({ embeds: [embed] });
           settings.messageId = m.id;
           await settings.save();
         } else {
@@ -609,10 +605,50 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
         }
       }
     } else {
-      const m = await channel.send({ embeds: [embed], components });
+      const m = await channel.send({ embeds: [embed] });
       settings.messageId = m.id;
       await settings.save();
     }
+
+    // Cada sección es un mensaje independiente: título arriba y su fila
+    // de botones en el mismo mensaje, fuera del embed de horarios.
+    const savedSectionIds = Array.isArray(settings.controlPanelMessageIds)
+      ? settings.controlPanelMessageIds
+      : [];
+    const nextSectionIds = [];
+
+    for (let i = 0; i < sectionTitles.length; i++) {
+      let sectionMessage = null;
+      const savedId = savedSectionIds[i];
+
+      if (savedId) {
+        try {
+          sectionMessage = await channel.messages.fetch(savedId);
+          if (sectionMessage.author?.id !== client.user.id) sectionMessage = null;
+        } catch (error) {
+          if (!esMensajeEliminado(error)) {
+            console.error("No se pudo obtener una sección del panel:", error);
+            continue;
+          }
+        }
+      }
+
+      const payload = {
+        content: sectionTitles[i],
+        components: [sectionComponents[i]],
+      };
+
+      if (sectionMessage) {
+        await sectionMessage.edit(payload);
+        nextSectionIds[i] = sectionMessage.id;
+      } else {
+        const created = await channel.send(payload);
+        nextSectionIds[i] = created.id;
+      }
+    }
+
+    settings.controlPanelMessageIds = nextSectionIds;
+    await settings.save();
 
     if (guildsTimeouts.has(guildId)) {
       clearTimeout(guildsTimeouts.get(guildId));
@@ -706,9 +742,32 @@ async function verificarPanelesPrincipales(client) {
           }
         }
 
-        if (!mensajeExiste) {
+        let seccionesExisten = Array.isArray(settings.controlPanelMessageIds)
+          && settings.controlPanelMessageIds.length === 3;
+
+        if (seccionesExisten) {
+          for (const sectionId of settings.controlPanelMessageIds) {
+            try {
+              const section = await canal.messages.fetch(sectionId, { force: true });
+              if (!section || section.author?.id !== client.user.id) {
+                seccionesExisten = false;
+                break;
+              }
+            } catch (error) {
+              if (esMensajeEliminado(error)) {
+                seccionesExisten = false;
+                break;
+              }
+              console.error("No se pudo verificar una sección del panel:", error);
+              seccionesExisten = true;
+              break;
+            }
+          }
+        }
+
+        if (!mensajeExiste || !seccionesExisten) {
           console.warn(
-            `Panel principal ausente en guild=${settings.guildId}. Se restaurará.`,
+            `Panel de control incompleto en guild=${settings.guildId}. Se restaurará.`,
           );
           await actualizarMensaje(client, settings.guildId);
         }
