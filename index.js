@@ -282,7 +282,7 @@ async function ejecutarImportacionHorarios(interaction) {
         guildId: interaction.guild.id,
         nombre: nombre.toUpperCase(),
         timestamp,
-        repeat: null,
+        repeat: repeatType,
         sourceKey,
         userId: interaction.user.id,
         username: interaction.user.username,
