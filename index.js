@@ -2,6 +2,8 @@ require("dotenv").config();
 const {
   Client,
   GatewayIntentBits,
+  ChannelType,
+  ChannelSelectMenuBuilder,
   Events,
   ActionRowBuilder,
   ButtonBuilder,
@@ -525,6 +527,16 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setLabel("Resetear")
           .setEmoji("⚠️")
           .setStyle(ButtonStyle.Danger),
+        new ButtonBuilder()
+          .setCustomId("panel_canal_horarios")
+          .setLabel("Canal horarios")
+          .setEmoji("📅")
+          .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+          .setCustomId("panel_canal_chat")
+          .setLabel("Canal chat")
+          .setEmoji("💬")
+          .setStyle(ButtonStyle.Primary),
       ),
     ];
 
@@ -1021,7 +1033,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   try {
     if (interaction.isAutocomplete()) return;
 
-    if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit()) {
+    if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isModalSubmit()) {
       // Todos los componentes interactivos del bot respetan la misma regla de acceso.
       if (!(await tienePermiso(interaction))) {
         await interaction.reply({
@@ -1030,6 +1042,85 @@ client.on(Events.InteractionCreate, async (interaction) => {
         });
         scheduleEphemeralReplyDeletion(interaction);
         return;
+      }
+
+      if (interaction.isButton() && ["panel_canal_horarios", "panel_canal_chat"].includes(interaction.customId)) {
+        const esChat = interaction.customId === "panel_canal_chat";
+        const selector = new ChannelSelectMenuBuilder()
+          .setCustomId(esChat ? "panel_seleccionar_canal_chat" : "panel_seleccionar_canal_horarios")
+          .setPlaceholder(esChat ? "Elegí el canal para el embed de /chat" : "Elegí el canal para el embed de horarios")
+          .setChannelTypes(ChannelType.GuildText)
+          .setMinValues(1)
+          .setMaxValues(1);
+
+        await interaction.reply({
+          content: esChat
+            ? "💬 **Configurar canal del embed /chat**\nSeleccioná el canal donde se publicará el panel de eventos."
+            : "📅 **Configurar canal del embed de horarios**\nSeleccioná el canal donde se publicará el calendario.",
+          components: [new ActionRowBuilder().addComponents(selector)],
+          ephemeral: true,
+        });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
+      if (interaction.isChannelSelectMenu()) {
+        const canal = interaction.channels.first();
+        if (!canal || !canal.isTextBased() || !canal.send) {
+          await interaction.update({ content: "❌ Debés seleccionar un canal de texto válido.", components: [] });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
+        }
+
+        const settings = await getSettings(interaction.guild.id);
+
+        if (interaction.customId === "panel_seleccionar_canal_horarios") {
+          if (settings.channelId && settings.channelId !== canal.id && settings.messageId) {
+            const canalAnterior = await interaction.client.channels.fetch(settings.channelId).catch(() => null);
+            const mensajeAnterior = canalAnterior?.messages
+              ? await canalAnterior.messages.fetch(settings.messageId).catch(() => null)
+              : null;
+            if (mensajeAnterior) await mensajeAnterior.delete().catch(() => {});
+          }
+
+          settings.channelId = canal.id;
+          settings.messageId = null;
+          await settings.save();
+          const ok = await actualizarMensaje(interaction.client, interaction.guild.id, interaction.user.id);
+          await interaction.update({
+            content: ok
+              ? `✅ Canal del embed de horarios configurado en <#${canal.id}>.`
+              : "❌ No pude publicar el embed. Revisá los permisos del bot en ese canal.",
+            components: [],
+          });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
+        }
+
+        if (interaction.customId === "panel_seleccionar_canal_chat") {
+          if (settings.chatChannelId && settings.chatChannelId !== canal.id && settings.chatPanelMessageId) {
+            const canalAnterior = await interaction.client.channels.fetch(settings.chatChannelId).catch(() => null);
+            const panelAnterior = canalAnterior?.messages
+              ? await canalAnterior.messages.fetch(settings.chatPanelMessageId).catch(() => null)
+              : null;
+            if (panelAnterior) await panelAnterior.delete().catch(() => {});
+            settings.chatPanelMessageId = null;
+            settings.chatPanelHash = null;
+            settings.chatPanelStateHash = null;
+          }
+
+          settings.chatChannelId = canal.id;
+          settings.chatAvisos = [];
+          settings.chatNotificationGroups = [];
+          await settings.save();
+          await actualizarPanelChat(interaction.client, settings, Math.floor(Date.now() / 1000));
+          await interaction.update({
+            content: `✅ Canal del embed /chat configurado en <#${canal.id}>.`,
+            components: [],
+          });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
+        }
       }
 
       if (interaction.isButton() && interaction.customId === "panel_resetear") {
