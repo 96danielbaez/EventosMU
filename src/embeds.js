@@ -207,7 +207,6 @@ function generarContenidoWhatsapp(eventos, offset, displayMode = "all") {
     displayMode,
   );
   const zonas = [
-    { bandera: "🇪🇸", zona: "Europe/Madrid" },
     { bandera: "🇦🇷", zona: "America/Argentina/Buenos_Aires" },
     { bandera: "🇻🇪", zona: "America/Caracas" },
     { bandera: "🇵🇪", zona: "America/Lima" },
