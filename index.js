@@ -477,6 +477,7 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
     );
 
     const components = [
+      // Fila 1: gestión directa de eventos.
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId("panel_agregar")
@@ -499,34 +500,9 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setEmoji("📅")
           .setStyle(ButtonStyle.Secondary),
       ),
+
+      // Fila 2: canales de publicación e intercambio de horarios.
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId("panel_importar")
-          .setLabel("Importar")
-          .setEmoji("📥")
-          .setStyle(ButtonStyle.Success),
-        new ButtonBuilder()
-          .setCustomId("exportar_whatsapp")
-          .setLabel("Exportar")
-          .setEmoji("📋")
-          .setStyle(ButtonStyle.Success),
-        new ButtonBuilder()
-          .setCustomId("limpiar_eventos_pasados")
-          .setLabel("Limpiar")
-          .setEmoji("🧹")
-          .setStyle(ButtonStyle.Secondary),
-      ),
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId("panel_timezone")
-          .setLabel("Zona horaria")
-          .setEmoji("🌐")
-          .setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder()
-          .setCustomId("panel_resetear")
-          .setLabel("Resetear")
-          .setEmoji("⚠️")
-          .setStyle(ButtonStyle.Danger),
         new ButtonBuilder()
           .setCustomId("panel_canal_horarios")
           .setLabel("Canal horarios")
@@ -537,6 +513,35 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setLabel("Canal chat")
           .setEmoji("💬")
           .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+          .setCustomId("panel_importar")
+          .setLabel("Importar")
+          .setEmoji("📥")
+          .setStyle(ButtonStyle.Success),
+        new ButtonBuilder()
+          .setCustomId("exportar_whatsapp")
+          .setLabel("Exportar")
+          .setEmoji("📋")
+          .setStyle(ButtonStyle.Success),
+      ),
+
+      // Fila 3: mantenimiento y configuración del servidor.
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId("panel_timezone")
+          .setLabel("Zona horaria")
+          .setEmoji("🌐")
+          .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId("limpiar_eventos_pasados")
+          .setLabel("Limpiar")
+          .setEmoji("🧹")
+          .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId("panel_resetear")
+          .setLabel("Resetear")
+          .setEmoji("⚠️")
+          .setStyle(ButtonStyle.Danger),
       ),
     ];
 
