@@ -987,7 +987,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
 
       if (interaction.isModalSubmit()) {
-        const values = Object.fromEntries(interaction.fields.fields.map(([key, field]) => [key, field.value.trim()]));
+        // Collection#map recibe (valor, clave); convertir primero a entries evita
+        // intentar desestructurar el componente como si fuera un par [clave, valor].
+        const values = Object.fromEntries(
+          [...interaction.fields.fields].map(([key, field]) => [
+            key,
+            field.value.trim(),
+          ]),
+        );
         if (interaction.customId === "modal_agregar_evento") {
           const nombre = values.nombre;
           const horario = values.horario;
@@ -2009,6 +2016,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
   } catch (error) {
     console.error("Error en InteractionCreate:", error);
+
+    // Evitar que Discord muestre el error genérico si falla el procesamiento
+    // de un modal: responder la interacción con un mensaje efímero útil.
+    if (interaction.isModalSubmit() && !interaction.replied && !interaction.deferred) {
+      await interaction
+        .reply({
+          content: "❌ No se pudo procesar el formulario. Revisá los datos e intentá nuevamente.",
+          ephemeral: true,
+        })
+        .then(() => scheduleEphemeralReplyDeletion(interaction))
+        .catch((replyError) =>
+          console.error("No se pudo responder el error del formulario:", replyError),
+        );
+    }
   }
 });
 
