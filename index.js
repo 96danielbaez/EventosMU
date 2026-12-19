@@ -477,43 +477,41 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
     const components = [
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
-          .setCustomId("limpiar_eventos_pasados")
-          .setLabel("Limpiar eventos pasados")
-          .setEmoji("🧹")
-          .setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder()
-          .setCustomId("exportar_whatsapp")
-          .setLabel("Exportar para WhatsApp")
-          .setEmoji("📋")
-          .setStyle(ButtonStyle.Success),
-      ),
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId("panel_importar")
-          .setLabel("Importar horarios")
-          .setEmoji("📥")
-          .setStyle(ButtonStyle.Success),
-      ),
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
           .setCustomId("panel_agregar")
           .setLabel("Agregar")
           .setEmoji("➕")
           .setStyle(ButtonStyle.Success),
-        new ButtonBuilder()
-          .setCustomId("panel_eliminar")
-          .setLabel("Eliminar")
-          .setEmoji("🗑️")
-          .setStyle(ButtonStyle.Danger),
         new ButtonBuilder()
           .setCustomId("panel_editar")
           .setLabel("Editar")
           .setEmoji("✏️")
           .setStyle(ButtonStyle.Primary),
         new ButtonBuilder()
+          .setCustomId("panel_eliminar")
+          .setLabel("Eliminar")
+          .setEmoji("🗑️")
+          .setStyle(ButtonStyle.Danger),
+        new ButtonBuilder()
           .setCustomId("panel_mostrar")
-          .setLabel(settings.displayMode === "all" ? "Mostrar: Próximos" : "Mostrar: Todos")
+          .setLabel(settings.displayMode === "all" ? "Próximos" : "Todos")
           .setEmoji("📅")
+          .setStyle(ButtonStyle.Secondary),
+      ),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId("panel_importar")
+          .setLabel("Importar")
+          .setEmoji("📥")
+          .setStyle(ButtonStyle.Success),
+        new ButtonBuilder()
+          .setCustomId("exportar_whatsapp")
+          .setLabel("Exportar")
+          .setEmoji("📋")
+          .setStyle(ButtonStyle.Success),
+        new ButtonBuilder()
+          .setCustomId("limpiar_eventos_pasados")
+          .setLabel("Limpiar")
+          .setEmoji("🧹")
           .setStyle(ButtonStyle.Secondary),
         new ButtonBuilder()
           .setCustomId("panel_timezone")
