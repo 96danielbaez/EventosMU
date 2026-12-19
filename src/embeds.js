@@ -194,6 +194,50 @@ function generarEmbedHorarios(
   return embed;
 }
 
+function generarContenidoWhatsapp(eventos, offset, displayMode = "all") {
+  const ahora = Math.floor(Date.now() / 1000);
+  const groups = agruparEventosPorDia(
+    eventos || [],
+    offset,
+    ahora,
+    displayMode,
+  );
+  const zonas = [
+    { bandera: "🇦🇷", zona: "America/Argentina/Buenos_Aires" },
+    { bandera: "🇻🇪", zona: "America/Caracas" },
+    { bandera: "🇵🇪", zona: "America/Lima" },
+  ];
+  const formatoHora = new Map();
+
+  function horaLocal(timestamp, zona) {
+    if (!formatoHora.has(zona)) {
+      formatoHora.set(
+        zona,
+        new Intl.DateTimeFormat("en-GB", {
+          timeZone: zona,
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+        }),
+      );
+    }
+    return formatoHora.get(zona).format(new Date(timestamp * 1000));
+  }
+
+  if (!groups.length) return "No hay horarios para exportar.";
+
+  return groups.map((group) => {
+    const lineas = group.items.map((evento) => {
+      const titulo = String(evento.nombre || "Evento").replace(/[*_~`]/g, "");
+      const horarios = zonas
+        .map(({ bandera, zona }) => `${bandera} ${horaLocal(evento.timestamp, zona)}`)
+        .join("\n");
+      return `*${titulo}*\n${horarios}`;
+    });
+    return `*${group.dayName}*\n\n${lineas.join("\n\n")}`;
+  }).join("\n\n");
+}
+
 function generarContenidoHorarios(
   eventos,
   offset,
@@ -307,5 +351,6 @@ function generarEmbedProximo(
 module.exports = {
   generarEmbedHorarios,
   generarContenidoHorarios,
+  generarContenidoWhatsapp,
   generarEmbedProximo,
 };
