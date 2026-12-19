@@ -99,6 +99,22 @@ function getNextWeeklyTimestamp(targetWeekday, hour, minute, nowSec, offset) {
   );
 }
 
+const EPHEMERAL_DELETE_DELAY_MS = 10_000;
+
+// Elimina la respuesta efímera original después del tiempo común configurado.
+function scheduleEphemeralReplyDeletion(interaction) {
+  setTimeout(() => {
+    interaction.deleteReply().catch(() => {});
+  }, EPHEMERAL_DELETE_DELAY_MS);
+}
+
+// Elimina un followUp efímero concreto (no la respuesta original).
+function scheduleEphemeralMessageDeletion(message) {
+  setTimeout(() => {
+    message.delete().catch(() => {});
+  }, EPHEMERAL_DELETE_DELAY_MS);
+}
+
 async function replyAndDelete(interaction, content) {
   try {
     const isRed =
@@ -125,7 +141,7 @@ async function replyAndDelete(interaction, content) {
     }
 
     if (!isPublic || isRed) {
-      setTimeout(() => interaction.deleteReply().catch(() => {}), 10000);
+      scheduleEphemeralReplyDeletion(interaction);
     }
   } catch (err) {
     console.error("Error en replyAndDelete:", err);
@@ -284,7 +300,7 @@ module.exports = {
   EVENT_HIDE_AFTER_SECONDS,
   getWeekdayNumberFromText,
   getNextWeeklyTimestamp,
-  replyAndDelete,
+  replyAndDelete,\n  scheduleEphemeralReplyDeletion,\n  scheduleEphemeralMessageDeletion,
   tzTimestampFromComponents,
   tzComponentsFromTimestamp,
   getFlagEmoji,
