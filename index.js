@@ -7,6 +7,10 @@ const {
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  StringSelectMenuBuilder,
 } = require("discord.js");
 
 const {
@@ -311,6 +315,28 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setLabel("Exportar para WhatsApp")
           .setEmoji("📋")
           .setStyle(ButtonStyle.Success),
+      ),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId("panel_agregar")
+          .setLabel("Agregar")
+          .setEmoji("➕")
+          .setStyle(ButtonStyle.Success),
+        new ButtonBuilder()
+          .setCustomId("panel_eliminar")
+          .setLabel("Eliminar")
+          .setEmoji("🗑️")
+          .setStyle(ButtonStyle.Danger),
+        new ButtonBuilder()
+          .setCustomId("panel_editar")
+          .setLabel("Editar")
+          .setEmoji("✏️")
+          .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+          .setCustomId("panel_mostrar")
+          .setLabel(settings.displayMode === "all" ? "Mostrar: Próximos" : "Mostrar: Todos")
+          .setEmoji("📅")
+          .setStyle(ButtonStyle.Secondary),
       ),
     ];
 
@@ -807,8 +833,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
   try {
     if (interaction.isAutocomplete()) return;
 
-    if (interaction.isButton()) {
-      // Todos los botones del bot respetan la misma regla de acceso.
+    if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isModalSubmit()) {
+      // Todos los componentes interactivos del bot respetan la misma regla de acceso.
       if (!(await tienePermiso(interaction))) {
         await interaction.reply({
           content: "❌ Solo el dueño del servidor o los miembros del rol autorizado pueden utilizar estos botones.",
@@ -816,6 +842,242 @@ client.on(Events.InteractionCreate, async (interaction) => {
         });
         scheduleEphemeralReplyDeletion(interaction);
         return;
+      }
+
+      if (interaction.isButton() && interaction.customId === "panel_agregar") {
+        const modal = new ModalBuilder()
+          .setCustomId("modal_agregar_evento")
+          .setTitle("Agregar evento");
+        const fields = [
+          ["nombre", "Nombre del evento", true, 100, "Ej: KUNDUN"],
+          ["horario", "Horario (HH:mm)", true, 5, "05:30"],
+          ["fecha", "Fecha (DD-MM, opcional)", false, 5, "08-06"],
+          ["dia", "Día semanal (opcional)", false, 15, "Lunes"],
+          ["repetir", "Repetir: si o no (opcional)", false, 3, "no"],
+          ["respawn", "Respawn (opcional)", false, 20, "12h, 30m o 1h30m"],
+        ];
+        modal.addComponents(...fields.map(([id, label, required, maxLength, placeholder]) =>
+          new ActionRowBuilder().addComponents(
+            new TextInputBuilder()
+              .setCustomId(id)
+              .setLabel(label)
+              .setStyle(TextInputStyle.Short)
+              .setRequired(required)
+              .setMaxLength(maxLength)
+              .setPlaceholder(placeholder),
+          ),
+        ));
+        await interaction.showModal(modal);
+        return;
+      }
+
+      if (interaction.isButton() && interaction.customId === "panel_eliminar") {
+        const eventos = await EventModel.find({ guildId: interaction.guild.id }).sort({ timestamp: 1 }).lean();
+        if (!eventos.length) {
+          await interaction.reply({ content: "No hay eventos para eliminar.", ephemeral: true });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
+        }
+        const menu = new StringSelectMenuBuilder()
+          .setCustomId("panel_seleccionar_eliminar")
+          .setPlaceholder("Seleccioná el evento que querés eliminar")
+          .addOptions(eventos.slice(0, 25).map(e => ({
+            label: `#${e.id} • ${e.nombre}`.slice(0, 100),
+            description: new Date(e.timestamp * 1000).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short", timeZone: "UTC" }).slice(0, 100),
+            value: String(e.id),
+          })));
+        await interaction.reply({
+          content: eventos.length > 25 ? "Mostrando los primeros 25 eventos. Seleccioná uno para continuar." : "Seleccioná el evento que querés eliminar.",
+          components: [new ActionRowBuilder().addComponents(menu)],
+          ephemeral: true,
+        });
+        return;
+      }
+
+      if (interaction.isButton() && interaction.customId === "panel_editar") {
+        const eventos = await EventModel.find({ guildId: interaction.guild.id }).sort({ timestamp: 1 }).lean();
+        if (!eventos.length) {
+          await interaction.reply({ content: "No hay eventos para editar.", ephemeral: true });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
+        }
+        const menu = new StringSelectMenuBuilder()
+          .setCustomId("panel_seleccionar_editar")
+          .setPlaceholder("Seleccioná el evento que querés editar")
+          .addOptions(eventos.slice(0, 25).map(e => ({
+            label: `#${e.id} • ${e.nombre}`.slice(0, 100),
+            description: `ID ${e.id} • ${new Date(e.timestamp * 1000).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short", timeZone: "UTC" })}`.slice(0, 100),
+            value: String(e.id),
+          })));
+        await interaction.reply({
+          content: eventos.length > 25 ? "Mostrando los primeros 25 eventos. Seleccioná uno para editar." : "Seleccioná el evento que querés editar.",
+          components: [new ActionRowBuilder().addComponents(menu)],
+          ephemeral: true,
+        });
+        return;
+      }
+
+      if (interaction.isButton() && interaction.customId === "panel_mostrar") {
+        const settings = await getSettings(interaction.guild.id);
+        settings.displayMode = settings.displayMode === "all" ? "today_tomorrow" : "all";
+        await settings.save();
+        await actualizarMensaje(interaction.client, interaction.guild.id, interaction.user.id);
+        await interaction.reply({
+          content: settings.displayMode === "all" ? "✅ Vista cambiada a **Todos**." : "✅ Vista cambiada a **Próximos (hoy y mañana)**.",
+          ephemeral: true,
+        });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
+      if (interaction.isStringSelectMenu()) {
+        const id = Number(interaction.values[0]);
+        const evento = await EventModel.findOne({ guildId: interaction.guild.id, id });
+        if (!evento) {
+          await interaction.update({ content: "Ese evento ya no existe.", components: [] });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
+        }
+
+        if (interaction.customId === "panel_seleccionar_eliminar") {
+          const row = new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId(`panel_confirmar_eliminar:${id}`).setLabel("Confirmar eliminación").setStyle(ButtonStyle.Danger),
+            new ButtonBuilder().setCustomId("panel_cancelar").setLabel("Cancelar").setStyle(ButtonStyle.Secondary),
+          );
+          await interaction.update({ content: `¿Eliminar **#${id} • ${evento.nombre}**?`, components: [row] });
+          return;
+        }
+
+        if (interaction.customId === "panel_seleccionar_editar") {
+          const settings = await getSettings(interaction.guild.id);
+          const fecha = tzComponentsFromTimestamp(evento.timestamp, settings.timezone);
+          const modal = new ModalBuilder()
+            .setCustomId(`modal_editar_evento:${id}`)
+            .setTitle(`Editar evento #${id}`);
+          const fields = [
+            ["nombre", "Nuevo nombre (vacío = mantener)", false, 100, evento.nombre],
+            ["horario", "Nuevo horario HH:mm (opcional)", false, 5, `${String(fecha.hour).padStart(2,"0")}:${String(fecha.minute).padStart(2,"0")}`],
+            ["fecha", "Nueva fecha DD-MM (opcional)", false, 5, `${String(fecha.day).padStart(2,"0")}-${String(fecha.month+1).padStart(2,"0")}`],
+          ];
+          modal.addComponents(...fields.map(([field, label, required, maxLength, placeholder]) =>
+            new ActionRowBuilder().addComponents(
+              new TextInputBuilder().setCustomId(field).setLabel(label).setStyle(TextInputStyle.Short).setRequired(required).setMaxLength(maxLength).setPlaceholder(placeholder),
+            ),
+          ));
+          await interaction.showModal(modal);
+          return;
+        }
+      }
+
+      if (interaction.isButton() && interaction.customId.startsWith("panel_confirmar_eliminar:")) {
+        const id = Number(interaction.customId.split(":")[1]);
+        const result = await EventModel.deleteOne({ guildId: interaction.guild.id, id });
+        await actualizarMensaje(interaction.client, interaction.guild.id, interaction.user.id);
+        await interaction.update({
+          content: result.deletedCount ? `✅ Evento #${id} eliminado.` : "El evento ya no existía.",
+          components: [],
+        });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
+      if (interaction.isButton() && interaction.customId === "panel_cancelar") {
+        await interaction.update({ content: "❌ Operación cancelada.", components: [] });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
+      if (interaction.isModalSubmit()) {
+        const values = Object.fromEntries(interaction.fields.fields.map(([key, field]) => [key, field.value.trim()]));
+        if (interaction.customId === "modal_agregar_evento") {
+          const nombre = values.nombre;
+          const horario = values.horario;
+          const fechaTexto = values.fecha || null;
+          const diaInput = values.dia || null;
+          const repetir = ["si", "sí", "s", "true"].includes(normalizeText(values.repetir));
+          const respawnTexto = values.respawn || null;
+          const respawnSeconds = parseRespawnSeconds(respawnTexto);
+          if (!nombre || !TIME_RE.test(horario) || (fechaTexto && !DATE_RE.test(fechaTexto)) ||
+              (fechaTexto && diaInput) || respawnSeconds === null) {
+            await interaction.reply({ content: "❌ Datos inválidos. Revisá horario HH:mm, fecha DD-MM, no combines fecha y día, y respawn (ej. 1h30m).", ephemeral: true });
+            scheduleEphemeralReplyDeletion(interaction);
+            return;
+          }
+          const settings = await getSettings(interaction.guild.id);
+          if (!settings.channelId) {
+            await interaction.reply({ content: "❌ Primero definí el canal de eventos con /canal.", ephemeral: true });
+            scheduleEphemeralReplyDeletion(interaction);
+            return;
+          }
+          const offset = settings.timezone;
+          const [h, m] = horario.split(":").map(Number);
+          const nowSec = Math.floor(Date.now() / 1000);
+          const nowTz = tzComponentsFromTimestamp(nowSec, offset);
+          let year = nowTz.year, month = nowTz.month, day = nowTz.day, timestamp;
+          if (fechaTexto) {
+            const [d, mo] = fechaTexto.split("-").map(Number);
+            timestamp = tzTimestampFromComponents(year, mo - 1, d, h, m, offset);
+          } else if (diaInput) {
+            const targetWeekday = getWeekdayNumberFromText(diaInput);
+            if (targetWeekday === null) {
+              await interaction.reply({ content: "❌ Día semanal inválido.", ephemeral: true });
+              scheduleEphemeralReplyDeletion(interaction);
+              return;
+            }
+            const todayWeekday = new Date(Date.UTC(year, month, day)).getUTCDay();
+            const todayBaseTimestamp = tzTimestampFromComponents(year, month, day, h, m, offset);
+            timestamp = targetWeekday === todayWeekday && todayBaseTimestamp + respawnSeconds > nowSec
+              ? todayBaseTimestamp
+              : getNextWeeklyTimestamp(targetWeekday, h, m, nowSec, offset);
+          } else {
+            timestamp = tzTimestampFromComponents(year, month, day, h, m, offset);
+          }
+          timestamp += respawnSeconds;
+          if (!fechaTexto && !diaInput && timestamp <= nowSec) timestamp += 86400;
+          const idNuevo = await getNextEventId(interaction.guild.id);
+          await new EventModel({
+            guildId: interaction.guild.id, id: idNuevo, nombre: nombre.toUpperCase(),
+            timestamp, repeat: repetir ? (diaInput ? "weekly" : "daily") : null,
+            userId: interaction.user.id, username: interaction.user.username,
+          }).save();
+          await actualizarMensaje(interaction.client, interaction.guild.id, interaction.user.id);
+          await interaction.reply({ content: `✅ Evento #${idNuevo} **${nombre.toUpperCase()}** agregado.`, ephemeral: true });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
+        }
+
+        if (interaction.customId.startsWith("modal_editar_evento:")) {
+          const id = Number(interaction.customId.split(":")[1]);
+          const evento = await EventModel.findOne({ guildId: interaction.guild.id, id });
+          if (!evento) {
+            await interaction.reply({ content: "❌ El evento ya no existe.", ephemeral: true });
+            scheduleEphemeralReplyDeletion(interaction);
+            return;
+          }
+          const nombre = values.nombre;
+          const horario = values.horario;
+          const fechaTexto = values.fecha;
+          if ((horario && !TIME_RE.test(horario)) || (fechaTexto && !DATE_RE.test(fechaTexto))) {
+            await interaction.reply({ content: "❌ Formato inválido. Usá horario HH:mm y fecha DD-MM.", ephemeral: true });
+            scheduleEphemeralReplyDeletion(interaction);
+            return;
+          }
+          if (nombre) evento.nombre = nombre.toUpperCase();
+          if (horario || fechaTexto) {
+            const settings = await getSettings(interaction.guild.id);
+            const actual = tzComponentsFromTimestamp(evento.timestamp, settings.timezone);
+            const h = horario ? Number(horario.split(":")[0]) : actual.hour;
+            const m = horario ? Number(horario.split(":")[1]) : actual.minute;
+            const d = fechaTexto ? Number(fechaTexto.split("-")[0]) : actual.day;
+            const mo = fechaTexto ? Number(fechaTexto.split("-")[1]) - 1 : actual.month;
+            evento.timestamp = tzTimestampFromComponents(actual.year, mo, d, h, m, settings.timezone);
+          }
+          await evento.save();
+          await actualizarMensaje(interaction.client, interaction.guild.id, interaction.user.id);
+          await interaction.reply({ content: `✅ Evento #${id} editado.`, ephemeral: true });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
+        }
       }
 
       if (interaction.customId === "limpiar_eventos_pasados") {
