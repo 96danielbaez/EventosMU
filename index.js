@@ -35,7 +35,7 @@ const {
   getNextWeeklyTimestamp,
 } = require("./src/helpers");
 
-const { generarEmbedHorarios, generarEmbedProximo } = require("./src/embeds");
+const { generarEmbedHorarios, generarContenidoWhatsapp, generarEmbedProximo } = require("./src/embeds");
 
 const BOT_TOKEN = process.env.DISCORD_TOKEN || process.env.TOKEN;
 const GOOGLE_SHEETS_CSV_URL = process.env.GOOGLE_SHEETS_CSV_URL;
@@ -305,6 +305,11 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setLabel("Limpiar eventos pasados")
           .setEmoji("🧹")
           .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId("exportar_whatsapp")
+          .setLabel("Exportar para WhatsApp")
+          .setEmoji("📋")
+          .setStyle(ButtonStyle.Success),
       ),
     ];
 
@@ -331,7 +336,7 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
         }
       }
     } else {
-      const m = await channel.send({ embeds: [embed] });
+      const m = await channel.send({ embeds: [embed], components });
       settings.messageId = m.id;
       await settings.save();
     }
@@ -831,6 +836,56 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return await interaction.editReply({
           content: `🧹 Limpieza completada. Eventos eliminados: **${resultado.eliminados}**. Recurrentes reprogramados: **${resultado.recurrentesActualizados}**.`,
         });
+      }
+
+      if (interaction.customId === "exportar_whatsapp") {
+        await interaction.deferReply({ ephemeral: true });
+
+        const settings = await getSettings(interaction.guild.id);
+        const eventos = await EventModel.find({ guildId: interaction.guild.id })
+          .sort({ timestamp: 1 })
+          .lean();
+        const displayMode =
+          settings.displayMode === "all" ||
+          settings.displayMode === "today_tomorrow"
+            ? settings.displayMode
+            : "today_tomorrow";
+        const contenido = generarContenidoWhatsapp(
+          eventos,
+          settings.timezone,
+          displayMode,
+        );
+
+        // Discord limita el contenido de cada mensaje a 2000 caracteres.
+        // Separar por bloques de día/evento para que cada parte sea copiable.
+        const bloques = contenido.split("\\n\\n");
+        const partes = [];
+        let parteActual = "";
+
+        for (const bloque of bloques) {
+          const candidato = parteActual
+            ? `${parteActual}\\n\\n${bloque}`
+            : bloque;
+          if (candidato.length > 1850 && parteActual) {
+            partes.push(parteActual);
+            parteActual = bloque;
+          } else {
+            parteActual = candidato;
+          }
+        }
+        if (parteActual) partes.push(parteActual);
+
+        await interaction.editReply({
+          content: `📋 **Horarios listos para WhatsApp**${partes.length > 1 ? ` (parte 1 de ${partes.length})` : ""}\\n\`\`\`text\\n${partes[0]}\\n\`\`\``,
+        });
+
+        for (let i = 1; i < partes.length; i++) {
+          await interaction.followUp({
+            content: `📋 **Horarios para WhatsApp (parte ${i + 1} de ${partes.length})**\\n\`\`\`text\\n${partes[i]}\\n\`\`\``,
+            ephemeral: true,
+          });
+        }
+        return;
       }
 
       if (interaction.customId === "confirm_reset") {
