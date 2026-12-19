@@ -155,8 +155,7 @@ function generarEmbedHorarios(
   const serverOffsetLabel = `UTC${serverOffset >= 0 ? "+" : ""}${serverOffset}`;
   const zoneInfo = TIMEZONES_LIST.find((zone) => zone.value === ianaZone);
   const zoneName = zoneInfo ? zoneInfo.name : "Manual";
-  description += `-# 🌐 Zona horaria: **${zoneName} — ${serverOffsetLabel}**
-`;
+  description += `-# 🌐 Zona horaria: **${zoneName} — ${serverOffsetLabel}**\n`;
   if (groups.length === 0) {
     embed.setDescription(
       `${description}\n-# 😴 **No hay horarios cargados**\n-# ✅ **Última actualización:** <t:${ahora}:t>`,
