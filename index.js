@@ -851,8 +851,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const fields = [
           ["nombre", "Nombre del evento", true, 100, "Ej: KUNDUN"],
           ["horario", "Horario (HH:mm)", true, 5, "05:30"],
-          ["fecha", "Fecha (DD-MM, opcional)", false, 5, "08-06"],
-          ["dia", "Día semanal (opcional)", false, 15, "Lunes"],
+          ["fecha_dia", "Fecha DD-MM o día semanal (opcional)", false, 15, "08-06 o Lunes"],
           ["repetir", "Repetir: si o no (opcional)", false, 3, "no"],
           ["respawn", "Respawn (opcional)", false, 20, "12h, 30m o 1h30m"],
         ];
@@ -992,8 +991,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
         if (interaction.customId === "modal_agregar_evento") {
           const nombre = values.nombre;
           const horario = values.horario;
-          const fechaTexto = values.fecha || null;
-          const diaInput = values.dia || null;
+          const fechaDia = values.fecha_dia || null;
+          const fechaTexto = fechaDia && DATE_RE.test(fechaDia) ? fechaDia : null;
+          const diaInput = fechaDia && !fechaTexto ? fechaDia : null;
           const repetir = ["si", "sí", "s", "true"].includes(normalizeText(values.repetir));
           const respawnTexto = values.respawn || null;
           const respawnSeconds = parseRespawnSeconds(respawnTexto);
