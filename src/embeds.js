@@ -235,12 +235,12 @@ function generarContenidoWhatsapp(eventos, offset, displayMode = "all") {
     const lineas = group.items.map((evento) => {
       const titulo = String(evento.nombre || "Evento").replace(/[*_~\`]/g, "");
       const horarios = zonas
-        .map(({ bandera, zona }) => \`\${bandera} \${horaLocal(evento.timestamp, zona)}\`)
+        .map(({ bandera, zona }) => bandera + " " + horaLocal(evento.timestamp, zona))
         .join(" · ");
-      return \`*\${titulo}*\\n\${horarios}\`;
+      return "*" + titulo + "*\n" + horarios;
     });
-    return \`*\${group.dayName}*\\n\\n\${lineas.join("\\n\\n")}\`;
-  }).join("\\n\\n");
+    return "*" + group.dayName + "*\n\n" + lineas.join("\n\n");
+  }).join("\n\n");
 }
 
 function generarContenidoHorarios(
