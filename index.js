@@ -247,7 +247,7 @@ async function ejecutarImportacionHorarios(interaction) {
       jueves: 4, viernes: 5, sabado: 6, sábado: 6,
     };
 
-    // Validar y preparar toda la hoja antes de modificar los eventos actuales.
+    // La hoja es la única fuente de eventos recurrentes. Los manuales nunca se modifican.
     for (const row of rows) {
       const nombre = String(row.evento || "").trim();
       const horario = String(row.horario || "").trim();
@@ -255,58 +255,148 @@ async function ejecutarImportacionHorarios(interaction) {
       const repetirRaw = String(row.repetir || "").trim();
       const repetir = ["si", "yes", "true", "1", "s", "y"].includes(normalizeText(repetirRaw));
 
-      if (!nombre || !horario || !TIME_RE.test(horario)) continue;
+      // Solo se importan filas recurrentes; sin repetición no pertenecen al calendario de Sheets.
+      if (!repetir || !nombre || !horario || !TIME_RE.test(horario)) continue;
 
       const [h, m] = horario.split(":").map(Number);
       let timestamp;
-      let repeatType = null;
+      let repeatType;
+      let weekdayKey = "daily";
 
       if (dia) {
         const targetWeekday = dayMap[normalizeText(dia)];
         if (targetWeekday === undefined) continue;
         timestamp = getNextWeeklyTimestamp(targetWeekday, h, m, nowSec, offset);
-        if (repetir) repeatType = "weekly";
+        repeatType = "weekly";
+        weekdayKey = String(targetWeekday);
       } else {
         timestamp = tzTimestampFromComponents(nowTz.year, nowTz.month, nowTz.day, h, m, offset);
-        if (timestamp < nowSec && repetir) timestamp += 24 * 60 * 60;
-        if (repetir) repeatType = "daily";
+        if (timestamp < nowSec) timestamp += 24 * 60 * 60;
+        repeatType = "daily";
       }
 
       if (!Number.isFinite(timestamp)) continue;
+      const nombreNormalizado = normalizeText(nombre);
+      const sourceKey = [nombreNormalizado, repeatType, weekdayKey, h, m].join("|");
       eventosPreparados.push({
         guildId: interaction.guild.id,
-        id: eventosPreparados.length + 1,
         nombre: nombre.toUpperCase(),
         timestamp,
-        repeat: repeatType,
+        repeat: null,
+        sourceKey,
         userId: interaction.user.id,
         username: interaction.user.username,
       });
     }
 
     if (!eventosPreparados.length) {
-      return { ok: false, message: "❌ La hoja no contiene eventos válidos. No se modificaron los horarios actuales." };
+      return { ok: false, message: "❌ La hoja no contiene horarios recurrentes válidos. No se modificó ningún evento." };
     }
 
-    // Reemplazo transaccional: si falla la inserción, se conservan los horarios anteriores.
     const session = await EventModel.startSession();
+    let agregados = 0;
+    let actualizados = 0;
+    let eliminados = 0;
+
     try {
       await session.withTransaction(async () => {
-        await EventModel.deleteMany({ guildId: interaction.guild.id }, { session });
-        await EventModel.insertMany(eventosPreparados, { session });
+        const existentes = await EventModel.find({
+          guildId: interaction.guild.id,
+          repeat: { $in: ["daily", "weekly"] },
+        }).session(session);
+
+        const existentesPorClave = new Map();
+        for (const evento of existentes) {
+          let key = evento.sourceKey;
+          if (!key) {
+            const partes = tzComponentsFromTimestamp(evento.timestamp, offset);
+            const tipo = evento.repeat;
+            const weekday = tipo === "weekly"
+              ? String(new Date(Date.UTC(partes.year, partes.month, partes.day)).getUTCDay())
+              : "daily";
+            key = [
+              normalizeText(evento.nombre),
+              tipo,
+              weekday,
+              partes.hour,
+              partes.minute,
+            ].join("|");
+          }
+          if (!existentesPorClave.has(key)) existentesPorClave.set(key, evento);
+        }
+
+        const idsOcupados = new Set(
+          (await EventModel.find({ guildId: interaction.guild.id }).select("id").session(session))
+            .map((evento) => evento.id),
+        );
+        let siguienteId = 1;
+        const clavesImportadas = new Set();
+
+        for (const datos of eventosPreparados) {
+          clavesImportadas.add(datos.sourceKey);
+          const existente = existentesPorClave.get(datos.sourceKey);
+
+          if (existente) {
+            existente.nombre = datos.nombre;
+            existente.timestamp = datos.timestamp;
+            existente.repeat = datos.repeat;
+            existente.sourceKey = datos.sourceKey;
+            existente.avisosEnviados = [];
+            await existente.save({ session });
+            actualizados++;
+          } else {
+            while (idsOcupados.has(siguienteId)) siguienteId++;
+            await EventModel.create([{
+              ...datos,
+              id: siguienteId,
+            }], { session });
+            idsOcupados.add(siguienteId);
+            siguienteId++;
+            agregados++;
+          }
+        }
+
+        const idsAEliminar = existentes
+          .filter((evento) => {
+            const key = evento.sourceKey || (() => {
+              const partes = tzComponentsFromTimestamp(evento.timestamp, offset);
+              const weekday = evento.repeat === "weekly"
+                ? String(new Date(Date.UTC(partes.year, partes.month, partes.day)).getUTCDay())
+                : "daily";
+              return [
+                normalizeText(evento.nombre),
+                evento.repeat,
+                weekday,
+                partes.hour,
+                partes.minute,
+              ].join("|");
+            })();
+            return !clavesImportadas.has(key);
+          })
+          .map((evento) => evento._id);
+
+        if (idsAEliminar.length) {
+          const result = await EventModel.deleteMany(
+            { _id: { $in: idsAEliminar }, guildId: interaction.guild.id },
+            { session },
+          );
+          eliminados = result.deletedCount || 0;
+        }
       });
     } finally {
       await session.endSession();
     }
 
     await actualizarMensaje(interaction.client, interaction.guild.id, interaction.user.id);
-    return { ok: true, message: `✅ Se importaron **${eventosPreparados.length} horarios** desde la hoja. Los horarios anteriores fueron reemplazados.` };
+    return {
+      ok: true,
+      message: `✅ Sincronización completada: **${agregados} agregados**, **${actualizados} actualizados** y **${eliminados} eliminados** de Google Sheets. Los eventos manuales se conservaron.`,
+    };
   } catch (error) {
     console.error("Error importando eventos desde la hoja:", error);
     return { ok: false, message: "❌ No pude importar la hoja. Revisá la URL o el formato de las columnas." };
   }
 }
-
 async function actualizarMensaje(client, guildId, updaterId = null) {
   const settings = await getSettings(guildId);
   if (!settings.channelId) return false;
@@ -983,7 +1073,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         const row = new ActionRowBuilder().addComponents(
           new ButtonBuilder()
             .setCustomId("panel_importar_confirmar")
-            .setLabel("Sí, reemplazar horarios")
+            .setLabel("Sí, sincronizar horarios")
             .setEmoji("⚠️")
             .setStyle(ButtonStyle.Danger),
           new ButtonBuilder()
@@ -992,7 +1082,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
             .setStyle(ButtonStyle.Secondary),
         );
         await interaction.reply({
-          content: "⚠️ **Importar horarios reemplazará TODOS los eventos actuales**, incluidos los que cargaste manualmente. ¿Querés continuar?",
+          content: "📥 **Se sincronizarán los horarios recurrentes de Google Sheets.** Se agregarán los nuevos, se actualizarán los que cambiaron y se quitarán los que ya no estén en la hoja. Los eventos manuales (sin repetición) se conservarán. ¿Querés continuar?",
           components: [row],
           ephemeral: true,
         });
@@ -1022,7 +1112,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
           ["nombre", "Nombre del evento", true, 100, "Ej: KUNDUN"],
           ["horario", "Horario (HH:mm)", true, 5, "05:30"],
           ["fecha_dia", "Fecha DD-MM o día semanal (opcional)", false, 15, "08-06 o Lunes"],
-          ["repetir", "Repetir: si o no (opcional)", false, 3, "no"],
           ["respawn", "Respawn (opcional)", false, 20, "12h, 30m o 1h30m"],
         ];
         modal.addComponents(...fields.map(([id, label, required, maxLength, placeholder]) =>
@@ -1226,7 +1315,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
           const fechaDia = values.fecha_dia || null;
           const fechaTexto = fechaDia && DATE_RE.test(fechaDia) ? fechaDia : null;
           const diaInput = fechaDia && !fechaTexto ? fechaDia : null;
-          const repetir = ["si", "sí", "s", "true"].includes(normalizeText(values.repetir));
           const respawnTexto = values.respawn || null;
           const respawnSeconds = parseRespawnSeconds(respawnTexto);
           if (!nombre || !TIME_RE.test(horario) || (fechaTexto && !DATE_RE.test(fechaTexto)) ||
@@ -1269,7 +1357,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           const idNuevo = await getNextEventId(interaction.guild.id);
           await new EventModel({
             guildId: interaction.guild.id, id: idNuevo, nombre: nombre.toUpperCase(),
-            timestamp, repeat: repetir ? (diaInput ? "weekly" : "daily") : null,
+            timestamp, repeat: null,
             userId: interaction.user.id, username: interaction.user.username,
           }).save();
           await actualizarMensaje(interaction.client, interaction.guild.id, interaction.user.id);
@@ -1607,7 +1695,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const horario = interaction.options.getString("horario");
       const fechaTexto = interaction.options.getString("fecha");
       const diaInput = interaction.options.getString("dia");
-      const repetir = interaction.options.getBoolean("repetir");
       const respawnTexto = interaction.options.getString("respawn");
       const respawnSeconds = parseRespawnSeconds(respawnTexto);
 
@@ -1705,11 +1792,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
       // final (incluyendo respawn), no del horario base.
       if (!fechaTexto && !diaInput && timestamp <= nowSec) {
         timestamp += 24 * 60 * 60;
-      }
-
-      let repeatType = null;
-      if (repetir) {
-        repeatType = diaInput ? "weekly" : "daily";
       }
 
       const id = await getNextEventId(interaction.guild.id);
