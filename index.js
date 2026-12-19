@@ -890,6 +890,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
           components: [new ActionRowBuilder().addComponents(menu)],
           ephemeral: true,
         });
+        // Si no selecciona nada, cerrar automáticamente el menú efímero.
+        scheduleEphemeralReplyDeletion(interaction);
         return;
       }
 
@@ -913,6 +915,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
           components: [new ActionRowBuilder().addComponents(menu)],
           ephemeral: true,
         });
+        // Si no selecciona nada, cerrar automáticamente el menú efímero.
+        scheduleEphemeralReplyDeletion(interaction);
         return;
       }
 
@@ -944,6 +948,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
             new ButtonBuilder().setCustomId("panel_cancelar").setLabel("Cancelar").setStyle(ButtonStyle.Secondary),
           );
           await interaction.update({ content: `¿Eliminar **#${id} • ${evento.nombre}**?`, components: [row] });
+          // La confirmación también desaparece si no se confirma ni cancela.
+          scheduleEphemeralReplyDeletion(interaction);
           return;
         }
 
@@ -964,6 +970,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
             ),
           ));
           await interaction.showModal(modal);
+          // Al abrir el formulario de edición, el menú efímero deja de ser necesario.
+          scheduleEphemeralReplyDeletion(interaction);
           return;
         }
       }
@@ -981,8 +989,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
 
       if (interaction.isButton() && interaction.customId === "panel_cancelar") {
-        await interaction.update({ content: "❌ Operación cancelada.", components: [] });
-        scheduleEphemeralReplyDeletion(interaction);
+        // Al cancelar, eliminar el mensaje efímero inmediatamente.
+        await interaction.deferUpdate();
+        await interaction.deleteReply().catch(() => {});
         return;
       }
 
