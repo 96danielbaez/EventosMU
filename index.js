@@ -939,10 +939,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isChatInputCommand()) {
       const isOwner = interaction.guild?.ownerId === interaction.user.id;
 
-      // El comando que modifica el rol autorizado queda exclusivamente en manos
-      // del dueño. Todos los demás comandos requieren dueño o rol configurado.
-      const autorizado =
-        cmd === "permisos" ? isOwner : await tienePermiso(interaction);
+      // /listar y /proximo son públicos. /permisos queda reservado al dueño;
+      // el resto de los comandos requiere dueño o rol configurado.
+      const isPublic = ["listar", "proximo"].includes(cmd);
+      const autorizado = isPublic
+        ? true
+        : cmd === "permisos"
+          ? isOwner
+          : await tienePermiso(interaction);
 
       if (!autorizado) {
         await interaction.reply({
@@ -956,7 +960,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
-      const isPublic = ["listar", "proximo"].includes(cmd);
       await interaction.deferReply({ ephemeral: !isPublic });
     }
 
