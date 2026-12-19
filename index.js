@@ -505,6 +505,18 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
       visualMode,
     );
 
+    // Discord muestra los botones debajo del embed y no permite títulos
+    // entre filas; este bloque identifica las tres secciones del panel.
+    embed.addFields({
+      name: "🛠️ PANEL DE CONTROL",
+      value: [
+        "**GESTIÓN DE EVENTOS** · Agregar, editar, eliminar y mostrar.",
+        "**CANALES Y DATOS** · Configurar canales e importar/exportar.",
+        "**CONFIGURACIÓN Y MANTENIMIENTO** · Zona horaria, limpieza y reseteo.",
+      ].join("\\n"),
+      inline: false,
+    });
+
     const components = [
       // Fila 1: gestión directa de eventos.
       new ActionRowBuilder().addComponents(
