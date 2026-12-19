@@ -226,6 +226,87 @@ async function limpiarEventosPasados(guildId, limite) {
   return { eliminados, recurrentesActualizados };
 }
 
+async function ejecutarImportacionHorarios(interaction) {
+  const settings = await getSettings(interaction.guild.id);
+  if (!settings.channelId) {
+    return { ok: false, message: "❌ Primero definí el canal de eventos con /canal antes de importar." };
+  }
+
+  try {
+    const rows = await leerEventosDesdeHoja();
+    if (!rows.length) {
+      return { ok: false, message: "❌ No encontré eventos en la hoja pública o la URL no está disponible." };
+    }
+
+    const offset = settings.timezone;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const nowTz = tzComponentsFromTimestamp(nowSec, offset);
+    const eventosPreparados = [];
+    const dayMap = {
+      domingo: 0, lunes: 1, martes: 2, miercoles: 3, miércoles: 3,
+      jueves: 4, viernes: 5, sabado: 6, sábado: 6,
+    };
+
+    // Validar y preparar toda la hoja antes de modificar los eventos actuales.
+    for (const row of rows) {
+      const nombre = String(row.evento || "").trim();
+      const horario = String(row.horario || "").trim();
+      const dia = String(row.dia || "").trim();
+      const repetirRaw = String(row.repetir || "").trim();
+      const repetir = ["si", "yes", "true", "1", "s", "y"].includes(normalizeText(repetirRaw));
+
+      if (!nombre || !horario || !TIME_RE.test(horario)) continue;
+
+      const [h, m] = horario.split(":").map(Number);
+      let timestamp;
+      let repeatType = null;
+
+      if (dia) {
+        const targetWeekday = dayMap[normalizeText(dia)];
+        if (targetWeekday === undefined) continue;
+        timestamp = getNextWeeklyTimestamp(targetWeekday, h, m, nowSec, offset);
+        if (repetir) repeatType = "weekly";
+      } else {
+        timestamp = tzTimestampFromComponents(nowTz.year, nowTz.month, nowTz.day, h, m, offset);
+        if (timestamp < nowSec && repetir) timestamp += 24 * 60 * 60;
+        if (repetir) repeatType = "daily";
+      }
+
+      if (!Number.isFinite(timestamp)) continue;
+      eventosPreparados.push({
+        guildId: interaction.guild.id,
+        id: eventosPreparados.length + 1,
+        nombre: nombre.toUpperCase(),
+        timestamp,
+        repeat: repeatType,
+        userId: interaction.user.id,
+        username: interaction.user.username,
+      });
+    }
+
+    if (!eventosPreparados.length) {
+      return { ok: false, message: "❌ La hoja no contiene eventos válidos. No se modificaron los horarios actuales." };
+    }
+
+    // Reemplazo transaccional: si falla la inserción, se conservan los horarios anteriores.
+    const session = await EventModel.startSession();
+    try {
+      await session.withTransaction(async () => {
+        await EventModel.deleteMany({ guildId: interaction.guild.id }, { session });
+        await EventModel.insertMany(eventosPreparados, { session });
+      });
+    } finally {
+      await session.endSession();
+    }
+
+    await actualizarMensaje(interaction.client, interaction.guild.id, interaction.user.id);
+    return { ok: true, message: `✅ Se importaron **${eventosPreparados.length} horarios** desde la hoja. Los horarios anteriores fueron reemplazados.` };
+  } catch (error) {
+    console.error("Error importando eventos desde la hoja:", error);
+    return { ok: false, message: "❌ No pude importar la hoja. Revisá la URL o el formato de las columnas." };
+  }
+}
+
 async function actualizarMensaje(client, guildId, updaterId = null) {
   const settings = await getSettings(guildId);
   if (!settings.channelId) return false;
@@ -314,6 +395,13 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setCustomId("exportar_whatsapp")
           .setLabel("Exportar para WhatsApp")
           .setEmoji("📋")
+          .setStyle(ButtonStyle.Success),
+      ),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId("panel_importar")
+          .setLabel("Importar horarios")
+          .setEmoji("📥")
           .setStyle(ButtonStyle.Success),
       ),
       new ActionRowBuilder().addComponents(
@@ -891,6 +979,41 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
+      if (interaction.isButton() && interaction.customId === "panel_importar") {
+        const row = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId("panel_importar_confirmar")
+            .setLabel("Sí, reemplazar horarios")
+            .setEmoji("⚠️")
+            .setStyle(ButtonStyle.Danger),
+          new ButtonBuilder()
+            .setCustomId("panel_importar_cancelar")
+            .setLabel("Cancelar")
+            .setStyle(ButtonStyle.Secondary),
+        );
+        await interaction.reply({
+          content: "⚠️ **Importar horarios reemplazará TODOS los eventos actuales**, incluidos los que cargaste manualmente. ¿Querés continuar?",
+          components: [row],
+          ephemeral: true,
+        });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
+      if (interaction.isButton() && interaction.customId === "panel_importar_cancelar") {
+        await interaction.update({ content: "❎ Importación cancelada. No se modificó ningún horario.", components: [] });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
+      if (interaction.isButton() && interaction.customId === "panel_importar_confirmar") {
+        await interaction.update({ content: "⏳ Importando horarios desde la hoja...", components: [] });
+        const result = await ejecutarImportacionHorarios(interaction);
+        await interaction.editReply({ content: result.message, components: [] });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
       if (interaction.isButton() && interaction.customId === "panel_agregar") {
         const modal = new ModalBuilder()
           .setCustomId("modal_agregar_evento")
@@ -1335,132 +1458,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (cmd === "importar") {
-      const settings = await getSettings(interaction.guild.id);
-      if (!settings.channelId) {
-        return await replyAndDelete(
-          interaction,
-          "❌ Primero define el canal de eventos con /canal antes de importar.",
-        );
-      }
-
-      try {
-        const rows = await leerEventosDesdeHoja();
-        if (!rows.length) {
-          return await replyAndDelete(
-            interaction,
-            "❌ No encontré eventos en la hoja pública o la URL no está disponible.",
-          );
-        }
-
-        const offset = settings.timezone;
-        const nowSec = Math.floor(Date.now() / 1000);
-        const nowTz = tzComponentsFromTimestamp(nowSec, offset);
-        const eventosPreparados = [];
-        const dayMap = {
-          domingo: 0,
-          lunes: 1,
-          martes: 2,
-          miercoles: 3,
-          miércoles: 3,
-          jueves: 4,
-          viernes: 5,
-          sabado: 6,
-          sábado: 6,
-        };
-
-        // Validar y preparar toda la hoja antes de modificar los eventos actuales.
-        for (const row of rows) {
-          const nombre = String(row.evento || "").trim();
-          const horario = String(row.horario || "").trim();
-          const dia = String(row.dia || "").trim();
-          const repetirRaw = String(row.repetir || "").trim();
-          const repetir = ["si", "yes", "true", "1", "s", "y"].includes(
-            normalizeText(repetirRaw),
-          );
-
-          if (!nombre || !horario || !TIME_RE.test(horario)) continue;
-
-          const [h, m] = horario.split(":").map(Number);
-          let timestamp;
-          let repeatType = null;
-
-          if (dia) {
-            const targetWeekday = dayMap[normalizeText(dia)];
-            if (targetWeekday === undefined) continue;
-
-            timestamp = getNextWeeklyTimestamp(
-              targetWeekday,
-              h,
-              m,
-              nowSec,
-              offset,
-            );
-            if (repetir) repeatType = "weekly";
-          } else {
-            timestamp = tzTimestampFromComponents(
-              nowTz.year,
-              nowTz.month,
-              nowTz.day,
-              h,
-              m,
-              offset,
-            );
-
-            if (timestamp < nowSec && repetir) timestamp += 24 * 60 * 60;
-            if (repetir) repeatType = "daily";
-          }
-
-          if (!Number.isFinite(timestamp)) continue;
-
-          eventosPreparados.push({
-            guildId: interaction.guild.id,
-            id: eventosPreparados.length + 1,
-            nombre: nombre.toUpperCase(),
-            timestamp,
-            repeat: repeatType,
-            userId: interaction.user.id,
-            username: interaction.user.username,
-          });
-        }
-
-        if (!eventosPreparados.length) {
-          return await replyAndDelete(
-            interaction,
-            "❌ La hoja no contiene eventos válidos. No se modificaron los horarios actuales.",
-          );
-        }
-
-        // El reemplazo se realiza en una transacción: si falla la inserción,
-        // MongoDB revierte también el borrado y conserva los eventos anteriores.
-        const session = await EventModel.startSession();
-        try {
-          await session.withTransaction(async () => {
-            await EventModel.deleteMany(
-              { guildId: interaction.guild.id },
-              { session },
-            );
-            await EventModel.insertMany(eventosPreparados, { session });
-          });
-        } finally {
-          await session.endSession();
-        }
-
-        await actualizarMensaje(
-          interaction.client,
-          interaction.guild.id,
-          interaction.user.id,
-        );
-        return await replyAndDelete(
-          interaction,
-          "✅ Eventos importados desde la hoja y cargados en MongoDB.",
-        );
-      } catch (error) {
-        console.error("Error importando eventos desde la hoja:", error);
-        return await replyAndDelete(
-          interaction,
-          "❌ No pude importar la hoja. Revisá la URL o el formato de las columnas.",
-        );
-      }
+      const result = await ejecutarImportacionHorarios(interaction);
+      return await replyAndDelete(interaction, result.message);
     }
 
     if (cmd === "permisos") {
