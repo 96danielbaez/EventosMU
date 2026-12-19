@@ -814,10 +814,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
         );
 
         if (!isOwner && !isAdmin) {
-          return await interaction.reply({
+          await interaction.reply({
             content: "❌ Solo el administrador o dueño del servidor puede limpiar eventos pasados.",
             ephemeral: true,
           });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
         }
 
         await interaction.deferReply({ ephemeral: true });
@@ -833,9 +835,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
           interaction.user.id,
         );
 
-        return await interaction.editReply({
+        await interaction.editReply({
           content: `🧹 Limpieza completada. Eventos eliminados: **${resultado.eliminados}**. Recurrentes reprogramados: **${resultado.recurrentesActualizados}**.`,
         });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
       }
 
       if (interaction.customId === "exportar_whatsapp") {
@@ -878,12 +882,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.editReply({
           content: `📋 **Horarios listos para WhatsApp**${partes.length > 1 ? ` (parte 1 de ${partes.length})` : ""}\n\`\`\`text\n${partes[0]}\n\`\`\``,
         });
+        scheduleEphemeralReplyDeletion(interaction);
 
         for (let i = 1; i < partes.length; i++) {
-          await interaction.followUp({
+          const mensajeParte = await interaction.followUp({
             content: `📋 **Horarios para WhatsApp (parte ${i + 1} de ${partes.length})**\n\`\`\`text\n${partes[i]}\n\`\`\``,
             ephemeral: true,
           });
+          scheduleEphemeralMessageDeletion(mensajeParte);
         }
         return;
       }
@@ -910,7 +916,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           components: [],
           ephemeral: true,
         });
-        setTimeout(() => interaction.deleteReply().catch(() => {}), 10000);
+        scheduleEphemeralReplyDeletion(interaction);
         return;
       }
 
@@ -924,7 +930,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           components: [],
           ephemeral: true,
         });
-        setTimeout(() => interaction.deleteReply().catch(() => {}), 10000);
+        scheduleEphemeralReplyDeletion(interaction);
         return;
       }
 
@@ -1471,7 +1477,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         .setFooter({ text: "Datos guardados en MongoDB" });
 
       await interaction.editReply({ embeds: [embed], ephemeral: true });
-      return setTimeout(() => interaction.deleteReply().catch(() => {}), 10000);
+      scheduleEphemeralReplyDeletion(interaction);
+      return;
     }
 
     if (cmd === "mensaje") {
