@@ -42,6 +42,7 @@ const EventSchema = new mongoose.Schema({
   timestamp: Number,
   lastOccurrenceTimestamp: Number,
   repeat: { type: String, enum: ["daily", "weekly"], default: null },
+  sourceKey: { type: String, default: null },
   userId: String,
   username: String,
   avisosEnviados: {
