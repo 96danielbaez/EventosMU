@@ -789,19 +789,19 @@ function startChatPanelUpdater(client) {
 }
 
 async function tienePermiso(interaction) {
+  if (!interaction.guild || !interaction.user) return false;
+
+  // El dueño siempre conserva el acceso, incluso si no hay un rol configurado.
+  if (interaction.guild.ownerId === interaction.user.id) return true;
+
   const settings = await getSettings(interaction.guild.id);
 
-  // Si no hay un rol configurado, solo el propietario o un administrador
-  // puede administrar eventos. Evita dejar los comandos abiertos a todos.
-  if (!settings.roleId) {
-    const isOwner = interaction.guild.ownerId === interaction.user.id;
-    const isAdmin = interaction.member.permissions.has(
-      PermissionsBitField.Flags.Administrator,
-    );
-    return isOwner || isAdmin;
-  }
-
-  return interaction.member.roles.cache.has(settings.roleId);
+  // No se concede acceso automático a administradores de Discord:
+  // deben tener el rol configurado por el dueño.
+  return Boolean(
+    settings.roleId &&
+    interaction.member?.roles?.cache?.has(settings.roleId),
+  );
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -809,21 +809,17 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isAutocomplete()) return;
 
     if (interaction.isButton()) {
+      // Todos los botones del bot respetan la misma regla de acceso.
+      if (!(await tienePermiso(interaction))) {
+        await interaction.reply({
+          content: "❌ Solo el dueño del servidor o los miembros del rol autorizado pueden utilizar estos botones.",
+          ephemeral: true,
+        });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
       if (interaction.customId === "limpiar_eventos_pasados") {
-        const isOwner = interaction.guild?.ownerId === interaction.user.id;
-        const isAdmin = interaction.memberPermissions?.has(
-          PermissionsBitField.Flags.Administrator,
-        );
-
-        if (!isOwner && !isAdmin) {
-          await interaction.reply({
-            content: "❌ Solo el administrador o dueño del servidor puede limpiar eventos pasados.",
-            ephemeral: true,
-          });
-          scheduleEphemeralReplyDeletion(interaction);
-          return;
-        }
-
         await interaction.deferReply({ ephemeral: true });
         const ahora = Math.floor(Date.now() / 1000);
         // Se considera pasado desde que llega su horario de inicio.
@@ -942,50 +938,27 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const cmd = interaction.commandName;
 
     if (interaction.isChatInputCommand()) {
+      const isOwner = interaction.guild?.ownerId === interaction.user.id;
+
+      // El comando que modifica el rol autorizado queda exclusivamente en manos
+      // del dueño. Todos los demás comandos requieren dueño o rol configurado.
+      const autorizado =
+        cmd === "permisos" ? isOwner : await tienePermiso(interaction);
+
+      if (!autorizado) {
+        await interaction.reply({
+          content:
+            cmd === "permisos"
+              ? "❌ Solo el dueño del servidor puede cambiar el rol autorizado."
+              : "❌ Solo el dueño del servidor o los miembros del rol autorizado pueden utilizar los comandos.",
+          ephemeral: true,
+        });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
       const isPublic = ["listar", "proximo"].includes(cmd);
       await interaction.deferReply({ ephemeral: !isPublic });
-    }
-
-    const adminOnly = [
-      "permisos",
-      "canal",
-      "timezone",
-      "resetear",
-      "mostrar",
-      "color",
-      "chat",
-    ];
-    const roleProtected = [
-      "agregar",
-      "editar",
-      "eliminar",
-      "actualizar",
-      "configuracion",
-      "importar",
-      "mensaje",
-    ];
-
-    if (adminOnly.includes(cmd)) {
-      const isOwner = interaction.guild.ownerId === interaction.user.id;
-      const isAdmin = interaction.member.permissions.has(
-        PermissionsBitField.Flags.Administrator,
-      );
-
-      if (!isOwner && !isAdmin) {
-        return await replyAndDelete(
-          interaction,
-          "❌ Solo OWNER o ADMIN pueden usar este comando.",
-        );
-      }
-    }
-
-    if (roleProtected.includes(cmd)) {
-      if (!(await tienePermiso(interaction))) {
-        return await replyAndDelete(
-          interaction,
-          "❌ No tenés permisos para usar este comando.",
-        );
-      }
     }
 
     if (cmd === "importar") {
