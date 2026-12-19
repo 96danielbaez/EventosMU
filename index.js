@@ -2,6 +2,7 @@ require("dotenv").config();
 const {
   Client,
   GatewayIntentBits,
+  Partials,
   ChannelType,
   ChannelSelectMenuBuilder,
   Events,
@@ -163,9 +164,36 @@ const client = new Client({
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.GuildMembers,
   ],
+  partials: [Partials.Message],
 });
 
 const guildsTimeouts = new Map();
+
+// Restaurar inmediatamente el panel principal si alguien elimina el mensaje.
+client.on(Events.MessageDelete, async (message) => {
+  const guildId = message.guildId;
+  const messageId = message.id;
+  const channelId = message.channelId;
+
+  if (!guildId || !messageId || !channelId) return;
+
+  try {
+    const settings = await Settings.findOne({
+      guildId,
+      channelId,
+      messageId,
+    });
+
+    if (!settings) return;
+
+    console.warn(
+      `Panel principal eliminado en guild=${guildId}. Se volverá a publicar.`,
+    );
+    await actualizarMensaje(client, guildId);
+  } catch (error) {
+    console.error("Error restaurando el panel principal eliminado:", error);
+  }
+});
 
 // Registrar actividad humana únicamente en el canal configurado para /chat.
 // No se responde ni se publica nada al recibir un mensaje.
@@ -199,6 +227,7 @@ client.once(Events.ClientReady, async () => {
   console.log(`Conectado como ${client.user.tag}`);
   ensureDisplayModeMigration();
   startAutoUpdate(client);
+  startMainPanelRecovery(client);
   startChatPanelUpdater(client);
 });
 
@@ -633,6 +662,65 @@ function startAutoUpdate(client) {
     .catch((err) =>
       console.error("Error cargando configuraciones iniciales:", err),
     );
+}
+
+// PANEL PRINCIPAL: respaldo periódico por si Discord no entrega el evento MessageDelete.
+let mainPanelRecoveryRunning = false;
+
+async function verificarPanelesPrincipales(client) {
+  if (mainPanelRecoveryRunning) return;
+  mainPanelRecoveryRunning = true;
+
+  try {
+    const configuraciones = await Settings.find({
+      channelId: { $exists: true, $nin: [null, ""] },
+    });
+
+    for (const settings of configuraciones) {
+      try {
+        const canal = await client.channels.fetch(settings.channelId).catch(() => null);
+        if (!canal?.messages) continue;
+
+        let mensajeExiste = false;
+        if (settings.messageId) {
+          try {
+            const mensaje = await canal.messages.fetch(settings.messageId, { force: true });
+            mensajeExiste = Boolean(mensaje && mensaje.author?.id === client.user.id);
+          } catch (error) {
+            if (!esMensajeEliminado(error)) {
+              console.error("No se pudo verificar el panel principal:", error);
+              continue;
+            }
+          }
+        }
+
+        if (!mensajeExiste) {
+          console.warn(
+            `Panel principal ausente en guild=${settings.guildId}. Se restaurará.`,
+          );
+          await actualizarMensaje(client, settings.guildId);
+        }
+      } catch (error) {
+        console.error(
+          `Error verificando el panel principal de ${settings.guildId}:`,
+          error,
+        );
+      }
+    }
+  } catch (error) {
+    console.error("Error cargando los paneles principales para recuperación:", error);
+  } finally {
+    mainPanelRecoveryRunning = false;
+  }
+}
+
+function startMainPanelRecovery(client) {
+  console.log("Sistema de recuperación del panel principal iniciado.");
+  verificarPanelesPrincipales(client);
+
+  setInterval(() => {
+    verificarPanelesPrincipales(client);
+  }, 15000);
 }
 
 // PANEL ÚNICO DE EVENTOS
