@@ -866,7 +866,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
             .setStyle(ButtonStyle.Primary),
         );
         await interaction.reply({
-          content: "🌐 **Configurar zona horaria**\\nElegí un país de la lista o ingresá un desplazamiento UTC manual.",
+          content: "🌐 **Configurar zona horaria**\nElegí un país de la lista o ingresá un desplazamiento UTC manual.",
           components: [row, manualRow],
           ephemeral: true,
         });
@@ -1073,7 +1073,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         );
         if (interaction.customId === "modal_timezone_manual") {
           const input = (values.offset || "").trim().replace(/^UTC/i, "");
-          if (!/^[+-]?(?:[0-9]{1,2}(?:\\.[0-9]{1,2})?)$/.test(input)) {
+          if (!/^[+-]?(?:[0-9]{1,2}(?:\.[0-9]{1,2})?)$/.test(input)) {
             await interaction.reply({ content: "❌ Formato inválido. Usá por ejemplo **-3**, **+1** o **UTC-3**.", ephemeral: true });
             scheduleEphemeralReplyDeletion(interaction);
             return;
