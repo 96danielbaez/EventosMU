@@ -25,6 +25,8 @@ const {
   TIMEZONES_LIST,
   IANA_TO_COUNTRY_CODE,
   replyAndDelete,
+  scheduleEphemeralReplyDeletion,
+  scheduleEphemeralMessageDeletion,
   tzTimestampFromComponents,
   tzComponentsFromTimestamp,
   getFlagEmoji,
