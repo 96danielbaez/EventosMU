@@ -601,7 +601,7 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
         }
       }
     } else {
-      const m = await channel.send({ embeds: [embed] });
+      const m = await channel.send({ embeds: [embed], components });
       settings.messageId = m.id;
       await settings.save();
     }
