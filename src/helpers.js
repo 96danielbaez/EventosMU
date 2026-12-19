@@ -100,12 +100,31 @@ function getNextWeeklyTimestamp(targetWeekday, hour, minute, nowSec, offset) {
 }
 
 const EPHEMERAL_DELETE_DELAY_MS = 10_000;
+const ephemeralReplyDeletionTimers = new Map();
 
-// Elimina la respuesta efímera original después del tiempo común configurado.
+// Programa la limpieza y reinicia el contador cuando el usuario interactúa
+// con el mismo mensaje efímero (por ejemplo, al elegir una opción del menú).
 function scheduleEphemeralReplyDeletion(interaction) {
-  setTimeout(() => {
-    interaction.deleteReply().catch(() => {});
-  }, EPHEMERAL_DELETE_DELAY_MS);
+  const schedule = (messageId) => {
+    const previousTimer = ephemeralReplyDeletionTimers.get(messageId);
+    if (previousTimer) clearTimeout(previousTimer);
+
+    const timer = setTimeout(() => {
+      ephemeralReplyDeletionTimers.delete(messageId);
+      interaction.deleteReply().catch(() => {});
+    }, EPHEMERAL_DELETE_DELAY_MS);
+
+    ephemeralReplyDeletionTimers.set(messageId, timer);
+  };
+
+  if (interaction.message?.id) {
+    schedule(interaction.message.id);
+    return;
+  }
+
+  interaction.fetchReply()
+    .then((message) => schedule(message.id))
+    .catch(() => {});
 }
 
 // Elimina un followUp efímero concreto (no la respuesta original).
