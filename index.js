@@ -858,13 +858,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
         // Discord limita el contenido de cada mensaje a 2000 caracteres.
         // Separar por bloques de día/evento para que cada parte sea copiable.
-        const bloques = contenido.split("\\n\\n");
+        const bloques = contenido.split("\n\n");
         const partes = [];
         let parteActual = "";
 
         for (const bloque of bloques) {
           const candidato = parteActual
-            ? `${parteActual}\\n\\n${bloque}`
+            ? `${parteActual}\n\n${bloque}`
             : bloque;
           if (candidato.length > 1850 && parteActual) {
             partes.push(parteActual);
@@ -876,12 +876,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
         if (parteActual) partes.push(parteActual);
 
         await interaction.editReply({
-          content: `📋 **Horarios listos para WhatsApp**${partes.length > 1 ? ` (parte 1 de ${partes.length})` : ""}\\n\`\`\`text\\n${partes[0]}\\n\`\`\``,
+          content: `📋 **Horarios listos para WhatsApp**${partes.length > 1 ? ` (parte 1 de ${partes.length})` : ""}\n\`\`\`text\n${partes[0]}\n\`\`\``,
         });
 
         for (let i = 1; i < partes.length; i++) {
           await interaction.followUp({
-            content: `📋 **Horarios para WhatsApp (parte ${i + 1} de ${partes.length})**\\n\`\`\`text\\n${partes[i]}\\n\`\`\``,
+            content: `📋 **Horarios para WhatsApp (parte ${i + 1} de ${partes.length})**\n\`\`\`text\n${partes[i]}\n\`\`\``,
             ephemeral: true,
           });
         }
