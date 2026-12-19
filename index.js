@@ -563,7 +563,7 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setStyle(ButtonStyle.Success),
         new ButtonBuilder()
           .setCustomId("exportar_whatsapp")
-          .setLabel("Exportar")
+          .setLabel("Exportar a WPP")
           .setEmoji("📋")
           .setStyle(ButtonStyle.Success),
         new ButtonBuilder()
