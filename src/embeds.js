@@ -351,5 +351,6 @@ function generarEmbedProximo(
 module.exports = {
   generarEmbedHorarios,
   generarContenidoHorarios,
+  generarContenidoWhatsapp,
   generarEmbedProximo,
 };
