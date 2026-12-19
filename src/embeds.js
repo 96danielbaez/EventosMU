@@ -3,6 +3,7 @@ const {
   tzComponentsFromTimestamp,
   formatTimeWithFlag,
   shouldHideExpiredEvent,
+  TIMEZONES_LIST,
 } = require("./helpers");
 
 const DAY_NAMES = [
@@ -152,7 +153,10 @@ function generarEmbedHorarios(
   description += `-# **Modo: ${displayMode === "all" ? "edición" : "próximo"}**\n`;
   const serverOffset = Number(offset) || 0;
   const serverOffsetLabel = `UTC${serverOffset >= 0 ? "+" : ""}${serverOffset}`;
-  description += `-# MU y BOT en: **${serverOffsetLabel}**\n`;
+  const zoneInfo = TIMEZONES_LIST.find((zone) => zone.value === ianaZone);
+  const zoneName = zoneInfo ? zoneInfo.name : "Manual";
+  description += `-# 🌐 Zona horaria: **${zoneName} — ${serverOffsetLabel}**
+`;
   if (groups.length === 0) {
     embed.setDescription(
       `${description}\n-# 😴 **No hay horarios cargados**\n-# ✅ **Última actualización:** <t:${ahora}:t>`,
