@@ -505,7 +505,8 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
       visualMode,
     );
 
-    const components = [// Fila 1: gestión directa de eventos.
+    const components = [
+      // Fila 1: gestión de eventos.
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId("panel_agregar")
@@ -523,13 +524,13 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setEmoji("🗑️")
           .setStyle(ButtonStyle.Danger),
         new ButtonBuilder()
-          .setCustomId("panel_mostrar")
-          .setLabel(settings.displayMode === "all" ? "Próximos" : "Todos")
-          .setEmoji("📅")
+          .setCustomId("limpiar_eventos_pasados")
+          .setLabel("Limpiar")
+          .setEmoji("🧹")
           .setStyle(ButtonStyle.Secondary),
       ),
 
-      // Fila 2: canales de publicación e intercambio de horarios.
+      // Fila 2: canales, mantenimiento y selector de vista.
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId("panel_canal_horarios")
@@ -542,6 +543,20 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setEmoji("💬")
           .setStyle(ButtonStyle.Primary),
         new ButtonBuilder()
+          .setCustomId("panel_resetear")
+          .setLabel("Resetear")
+          .setEmoji("⚠️")
+          .setStyle(ButtonStyle.Danger),
+        new ButtonBuilder()
+          .setCustomId("panel_mostrar")
+          .setLabel(settings.displayMode === "all" ? "Vista: Todos" : "Vista: Próximos")
+          .setEmoji("👁️")
+          .setStyle(ButtonStyle.Secondary),
+      ),
+
+      // Fila 3: importación, exportación y zona horaria.
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
           .setCustomId("panel_importar")
           .setLabel("Importar")
           .setEmoji("📥")
@@ -551,30 +566,12 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setLabel("Exportar")
           .setEmoji("📋")
           .setStyle(ButtonStyle.Success),
-      ),
-
-      // Fila 3: mantenimiento y configuración del servidor.
-      new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId("panel_timezone")
           .setLabel("Zona horaria")
           .setEmoji("🌐")
           .setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder()
-          .setCustomId("limpiar_eventos_pasados")
-          .setLabel("Limpiar")
-          .setEmoji("🧹")
-          .setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder()
-          .setCustomId("panel_resetear")
-          .setLabel("Resetear")
-          .setEmoji("⚠️")
-          .setStyle(ButtonStyle.Danger),
-      ),];
-    const sectionTitles = [
-      "📅 **GESTIÓN DE EVENTOS**",
-      "📂 **CANALES Y DATOS**",
-      "⚙️ **CONFIGURACIÓN Y MANTENIMIENTO**",
+      ),
     ];
 
 
