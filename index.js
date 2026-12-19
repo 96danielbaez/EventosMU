@@ -513,11 +513,18 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setLabel("Limpiar")
           .setEmoji("🧹")
           .setStyle(ButtonStyle.Secondary),
+      ),
+      new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId("panel_timezone")
           .setLabel("Zona horaria")
           .setEmoji("🌐")
           .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId("panel_resetear")
+          .setLabel("Resetear")
+          .setEmoji("⚠️")
+          .setStyle(ButtonStyle.Danger),
       ),
     ];
 
@@ -1019,6 +1026,31 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (!(await tienePermiso(interaction))) {
         await interaction.reply({
           content: "❌ Solo el dueño del servidor o los miembros del rol autorizado pueden utilizar estos botones.",
+          ephemeral: true,
+        });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
+      if (interaction.isButton() && interaction.customId === "panel_resetear") {
+        const row = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId("confirm_reset")
+            .setLabel("Confirmar")
+            .setStyle(ButtonStyle.Danger),
+          new ButtonBuilder()
+            .setCustomId("cancel_reset")
+            .setLabel("Cancelar")
+            .setStyle(ButtonStyle.Secondary),
+        );
+
+        const embed = new EmbedBuilder()
+          .setDescription("¿ESTÁS SEGURO? •⚠️")
+          .setColor(0xffcc00);
+
+        await interaction.reply({
+          embeds: [embed],
+          components: [row],
           ephemeral: true,
         });
         scheduleEphemeralReplyDeletion(interaction);
