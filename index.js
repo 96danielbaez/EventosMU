@@ -337,6 +337,11 @@ async function actualizarMensaje(client, guildId, updaterId = null) {
           .setLabel(settings.displayMode === "all" ? "Mostrar: Próximos" : "Mostrar: Todos")
           .setEmoji("📅")
           .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId("panel_timezone")
+          .setLabel("Zona horaria")
+          .setEmoji("🌐")
+          .setStyle(ButtonStyle.Secondary),
       ),
     ];
 
@@ -844,6 +849,48 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
+      if (interaction.isButton() && interaction.customId === "panel_timezone") {
+        const menu = new StringSelectMenuBuilder()
+          .setCustomId("panel_seleccionar_timezone")
+          .setPlaceholder("Elegí el país o región")
+          .addOptions(TIMEZONES_LIST.map((zone) => ({
+            label: zone.name,
+            value: zone.value,
+          })));
+        const row = new ActionRowBuilder().addComponents(menu);
+        const manualRow = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId("panel_timezone_manual")
+            .setLabel("Escribir manualmente")
+            .setEmoji("⌨️")
+            .setStyle(ButtonStyle.Primary),
+        );
+        await interaction.reply({
+          content: "🌐 **Configurar zona horaria**\\nElegí un país de la lista o ingresá un desplazamiento UTC manual.",
+          components: [row, manualRow],
+          ephemeral: true,
+        });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
+      if (interaction.isButton() && interaction.customId === "panel_timezone_manual") {
+        const modal = new ModalBuilder()
+          .setCustomId("modal_timezone_manual")
+          .setTitle("Zona horaria manual");
+        const input = new TextInputBuilder()
+          .setCustomId("offset")
+          .setLabel("Desplazamiento UTC (ej: -3, +1 o UTC-3)")
+          .setStyle(TextInputStyle.Short)
+          .setRequired(true)
+          .setMaxLength(10)
+          .setPlaceholder("UTC-3");
+        modal.addComponents(new ActionRowBuilder().addComponents(input));
+        await interaction.showModal(modal);
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
       if (interaction.isButton() && interaction.customId === "panel_agregar") {
         const modal = new ModalBuilder()
           .setCustomId("modal_agregar_evento")
@@ -933,6 +980,26 @@ client.on(Events.InteractionCreate, async (interaction) => {
         return;
       }
 
+      if (interaction.isStringSelectMenu() && interaction.customId === "panel_seleccionar_timezone") {
+        const zone = TIMEZONES_LIST.find((item) => item.value === interaction.values[0]);
+        if (!zone) {
+          await interaction.update({ content: "❌ Zona horaria no válida.", components: [] });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
+        }
+        const settings = await getSettings(interaction.guild.id);
+        settings.ianaZone = zone.value;
+        settings.timezone = getOffsetHours(zone.value);
+        await settings.save();
+        await actualizarMensaje(interaction.client, interaction.guild.id, interaction.user.id);
+        await interaction.update({
+          content: `✅ Zona horaria configurada: **${zone.name}** (UTC${settings.timezone >= 0 ? "+" : ""}${settings.timezone}).`,
+          components: [],
+        });
+        scheduleEphemeralReplyDeletion(interaction);
+        return;
+      }
+
       if (interaction.isStringSelectMenu()) {
         const id = Number(interaction.values[0]);
         const evento = await EventModel.findOne({ guildId: interaction.guild.id, id });
@@ -1004,6 +1071,32 @@ client.on(Events.InteractionCreate, async (interaction) => {
             field.value.trim(),
           ]),
         );
+        if (interaction.customId === "modal_timezone_manual") {
+          const input = (values.offset || "").trim().replace(/^UTC/i, "");
+          if (!/^[+-]?(?:[0-9]{1,2}(?:\\.[0-9]{1,2})?)$/.test(input)) {
+            await interaction.reply({ content: "❌ Formato inválido. Usá por ejemplo **-3**, **+1** o **UTC-3**.", ephemeral: true });
+            scheduleEphemeralReplyDeletion(interaction);
+            return;
+          }
+          const manual = Number(input);
+          if (!Number.isFinite(manual) || manual < -12 || manual > 14) {
+            await interaction.reply({ content: "❌ El desplazamiento debe estar entre **UTC-12 y UTC+14**.", ephemeral: true });
+            scheduleEphemeralReplyDeletion(interaction);
+            return;
+          }
+          const settings = await getSettings(interaction.guild.id);
+          settings.timezone = manual;
+          settings.ianaZone = null;
+          await settings.save();
+          await actualizarMensaje(interaction.client, interaction.guild.id, interaction.user.id);
+          await interaction.reply({
+            content: `✅ Zona horaria manual configurada: **UTC${manual >= 0 ? "+" : ""}${manual}**.`,
+            ephemeral: true,
+          });
+          scheduleEphemeralReplyDeletion(interaction);
+          return;
+        }
+
         if (interaction.customId === "modal_agregar_evento") {
           const nombre = values.nombre;
           const horario = values.horario;
